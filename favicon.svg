@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="lime-face" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#efffa8"/>
+      <stop offset=".42" stop-color="#d3f36b"/>
+      <stop offset="1" stop-color="#a8c747"/>
+    </linearGradient>
+    <linearGradient id="violet-face" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#d5caff"/>
+      <stop offset=".42" stop-color="#a895ff"/>
+      <stop offset="1" stop-color="#806bd8"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="17" fill="#181a29" stroke="#3b3e50" stroke-width="2"/>
+  <path d="m13 18 17 17m0-17L13 35" fill="none" stroke="#7f9635" stroke-linecap="round" stroke-width="9" transform="translate(2 3)"/>
+  <path d="m13 18 17 17m0-17L13 35" fill="none" stroke="url(#lime-face)" stroke-linecap="round" stroke-width="9"/>
+  <path d="m14 19 10 10m5-10L19 29" fill="none" stroke="#efffa8" stroke-linecap="round" stroke-width="2" opacity=".72"/>
+  <circle cx="46" cy="27" r="10" fill="none" stroke="#59499c" stroke-width="9" transform="translate(2 3)"/>
+  <circle cx="46" cy="27" r="10" fill="none" stroke="url(#violet-face)" stroke-width="9"/>
+</svg>
