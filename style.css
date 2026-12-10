@@ -210,7 +210,6 @@ h1, h2, p { margin-top: 0; }
 .board { position: relative; width: min(100%, 390px); aspect-ratio: 1; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 9px; margin: 0 auto; transform: perspective(1000px) rotateX(3deg) rotateY(-1deg); transform-style: preserve-3d; transition: transform .5s cubic-bezier(.2, .75, .25, 1); }
 .cell { position: relative; display: grid; place-items: center; overflow: hidden; border: 1px solid var(--cell-border); border-radius: 10px; background: var(--cell-fill); color: var(--text); cursor: pointer; font-size: clamp(42px, 8vw, 67px); font-weight: 500; box-shadow: var(--cell-shadow); transform-style: preserve-3d; transition: background .2s ease, border-color .2s ease, box-shadow .2s ease, transform .2s cubic-bezier(.2, .75, .25, 1); }
 .cell::before { position: absolute; inset: 0; border-radius: inherit; background: var(--cell-sheen); content: ""; pointer-events: none; }
-.cell:hover:enabled { transform: translateY(-4px) translateZ(8px) rotateX(2deg); border-color: var(--cell-hover-border); background: var(--cell-hover-fill); box-shadow: var(--cell-hover-shadow); }
 .cell:active:enabled { transform: translateY(1px) translateZ(0) scale(.98); }
 .cell:focus-visible, .button:focus-visible, .text-button:focus-visible, .theme-toggle:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
 .cell:disabled { cursor: default; }
@@ -350,6 +349,7 @@ h1, h2, p { margin-top: 0; }
 
 @media (hover: hover) and (pointer: fine) {
   .board:hover { transform: perspective(1000px) rotateX(1deg) rotateY(0); }
+  .cell:hover:enabled { transform: translateY(-4px) translateZ(8px) rotateX(2deg); border-color: var(--cell-hover-border); background: var(--cell-hover-fill); box-shadow: var(--cell-hover-shadow); }
   .game-panel, .score-card, .learning-card { transition: border-color .25s ease, box-shadow .25s ease, transform .25s ease; }
   .game-panel:hover, .score-card:hover, .learning-card:hover { transform: translateY(-3px); border-color: var(--hover-border); box-shadow: var(--hover-shadow); }
 }
