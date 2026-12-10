@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10111d">
+    <meta name="description" content="Play tic-tac-toe against an AI that learns from every game.">
+    <title>tip-tAIp-toe — teach the machine</title>
+    <link id="app-favicon" rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <script src="game.js" defer></script>
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="tip-tAIp-toe home">
+          <span class="brand-mark" aria-hidden="true"><span>X</span><span>O</span></span>
+          <span>tip-t<span class="brand-ai">AI</span>p-toe</span>
+        </a>
+        <span class="top-note"><span class="live-dot"></span> A LITTLE GAME THAT GETS BETTER</span>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-label="Switch to light theme" aria-pressed="false">
+          <span class="theme-icon" id="theme-icon" aria-hidden="true">☼</span>
+          <span id="theme-label">LIGHT THEME</span>
+        </button>
+      </header>
+
+      <main>
+        <section class="intro" aria-labelledby="page-title">
+          <p class="eyebrow"><span>01</span> HUMAN VS. MACHINE</p>
+          <h1 id="page-title">Teach it a lesson.<br><span>It remembers.</span></h1>
+          <p class="intro-copy">A tiny AI, a classic game, and a long memory. Every move helps it learn how you play.</p>
+        </section>
+
+        <section class="game-layout" aria-label="Tic-tac-toe game">
+          <div class="game-panel">
+            <div class="game-topline">
+              <div class="player-label human-label">
+                <span class="player-symbol symbol-x">X</span>
+                <span><strong>YOU</strong><small>human player</small></span>
+              </div>
+              <span class="versus">VS</span>
+              <div class="player-label ai-label">
+                <span class="player-symbol symbol-o">O</span>
+                <span><strong>TAI</strong><small>Q-learning agent</small></span>
+              </div>
+            </div>
+
+            <div class="status-row" aria-live="polite">
+              <span class="status-indicator" id="status-indicator"></span>
+              <p id="game-status">Your move. Pick a square.</p>
+              <span class="round-label" id="round-label">ROUND 01</span>
+            </div>
+
+            <div class="board" id="board" role="group" aria-label="Tic-tac-toe board">
+              <button class="cell" type="button" data-cell="0" aria-label="Row 1, column 1, empty"></button>
+              <button class="cell" type="button" data-cell="1" aria-label="Row 1, column 2, empty"></button>
+              <button class="cell" type="button" data-cell="2" aria-label="Row 1, column 3, empty"></button>
+              <button class="cell" type="button" data-cell="3" aria-label="Row 2, column 1, empty"></button>
+              <button class="cell" type="button" data-cell="4" aria-label="Row 2, column 2, empty"></button>
+              <button class="cell" type="button" data-cell="5" aria-label="Row 2, column 3, empty"></button>
+              <button class="cell" type="button" data-cell="6" aria-label="Row 3, column 1, empty"></button>
+              <button class="cell" type="button" data-cell="7" aria-label="Row 3, column 2, empty"></button>
+              <button class="cell" type="button" data-cell="8" aria-label="Row 3, column 3, empty"></button>
+              <div class="result-overlay" id="result-overlay" role="status" aria-live="polite" aria-hidden="true">
+                <p class="result-kicker">ROUND COMPLETE</p>
+                <h2 class="result-title" id="result-title"></h2>
+                <p class="result-copy" id="result-copy"></p>
+                <button class="button button-primary result-button" id="result-new-game" type="button">
+                  <span>Play again</span><span class="button-arrow" aria-hidden="true">↗</span>
+                </button>
+                <button class="text-button result-dismiss" id="result-view-board" type="button">See the board</button>
+              </div>
+            </div>
+
+            <div class="game-actions">
+              <button class="button button-primary" id="new-game" type="button">
+                <span>Play again</span><span class="button-arrow" aria-hidden="true">↗</span>
+              </button>
+              <span class="action-hint" id="starter-hint"></span>
+            </div>
+          </div>
+
+          <aside class="side-panel">
+            <section class="score-card" aria-labelledby="score-title">
+              <div class="section-heading">
+                <p class="eyebrow"><span>02</span> THE TALLY</p>
+                <span class="session-tag">THIS SESSION</span>
+              </div>
+              <h2 id="score-title">Scoreboard</h2>
+              <div class="score-grid">
+                <div class="score-item">
+                  <span class="score-value score-human" id="human-score">0</span>
+                  <span class="score-name">YOU</span>
+                </div>
+                <div class="score-divider" aria-hidden="true"></div>
+                <div class="score-item">
+                  <span class="score-value score-ai" id="ai-score">0</span>
+                  <span class="score-name">TAI</span>
+                </div>
+                <div class="score-divider" aria-hidden="true"></div>
+                <div class="score-item">
+                  <span class="score-value score-draw" id="draw-score">0</span>
+                  <span class="score-name">DRAW</span>
+                </div>
+              </div>
+              <p class="score-footnote">Scores reset when you refresh.</p>
+            </section>
+
+            <section class="learning-card" aria-labelledby="learning-title">
+              <div class="learning-heading">
+                <span class="brain-icon" aria-hidden="true">✳</span>
+                <span class="learning-label">LEARNING IN PROGRESS</span>
+              </div>
+              <h2 id="learning-title">Getting to know<br>your moves.</h2>
+              <p>TAI updates its strategy after every game. The more you play, the more it remembers.</p>
+              <div class="learning-meter">
+                <div class="meter-label"><span>EXPERIENCE</span><span id="experience-count">0 GAMES</span></div>
+                <div class="meter-track" aria-hidden="true"><span id="experience-meter"></span></div>
+              </div>
+              <button class="text-button" id="reset-learning" type="button">Reset what TAI learned <span aria-hidden="true">↻</span></button>
+            </section>
+          </aside>
+        </section>
+
+        <section class="how-it-works" aria-labelledby="how-title">
+          <div class="how-heading">
+            <p class="eyebrow"><span>03</span> BEHIND THE MOVES</p>
+            <h2 id="how-title">A smarter kind of<br><span>trial and error.</span></h2>
+          </div>
+          <div class="how-copy">
+            <p>TAI uses <strong>Q-learning</strong>, a simple reinforcement learning method. It gives each possible move a score, then adjusts those scores based on what happens next.</p>
+            <div class="steps">
+              <div><span class="step-number">01</span><p><strong>Try a move</strong><br>TAI picks a square using its learned scores, with a little exploration.</p></div>
+              <div><span class="step-number">02</span><p><strong>See what happens</strong><br>A win earns a reward. A loss teaches it what to avoid.</p></div>
+              <div><span class="step-number">03</span><p><strong>Remember</strong><br>Its Q-table is saved in this browser, ready for your next game.</p></div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span>MADE FOR ONE MORE ROUND.</span>
+        <span>NO TRAINING DATA. JUST YOU.</span>
+      </footer>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
