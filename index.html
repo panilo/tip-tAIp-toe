@@ -12,6 +12,16 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
     <script src="game.js" defer></script>
+    <script type="module">
+      if (!window.matchMedia || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        try {
+          const THREE = await import('https://unpkg.com/three@0.160.0/build/three.module.js');
+          window.THREE = THREE;
+        } catch (error) {
+          window.threeLoadFailed = true;
+        }
+      }
+    </script>
   </head>
   <body>
     <div class="page-shell">
@@ -64,16 +74,22 @@
               <span class="round-label" id="round-label">ROUND 01</span>
             </div>
 
-            <div class="board" id="board" role="group" aria-label="Tic-tac-toe board">
-              <button class="cell" type="button" data-cell="0" aria-label="Row 1, column 1, empty"></button>
-              <button class="cell" type="button" data-cell="1" aria-label="Row 1, column 2, empty"></button>
-              <button class="cell" type="button" data-cell="2" aria-label="Row 1, column 3, empty"></button>
-              <button class="cell" type="button" data-cell="3" aria-label="Row 2, column 1, empty"></button>
-              <button class="cell" type="button" data-cell="4" aria-label="Row 2, column 2, empty"></button>
-              <button class="cell" type="button" data-cell="5" aria-label="Row 2, column 3, empty"></button>
-              <button class="cell" type="button" data-cell="6" aria-label="Row 3, column 1, empty"></button>
-              <button class="cell" type="button" data-cell="7" aria-label="Row 3, column 2, empty"></button>
-              <button class="cell" type="button" data-cell="8" aria-label="Row 3, column 3, empty"></button>
+            <div class="board tilt-enabled" id="board" role="group" aria-label="Tic-tac-toe board">
+              <div class="board-glow" aria-hidden="true"></div>
+              <div class="board-frame" aria-hidden="true"></div>
+              <div class="board-inner" id="board-inner" aria-hidden="true">
+                <button class="cell" type="button" data-cell="0" aria-label="Row 1, column 1, empty"></button>
+                <button class="cell" type="button" data-cell="1" aria-label="Row 1, column 2, empty"></button>
+                <button class="cell" type="button" data-cell="2" aria-label="Row 1, column 3, empty"></button>
+                <button class="cell" type="button" data-cell="3" aria-label="Row 2, column 1, empty"></button>
+                <button class="cell" type="button" data-cell="4" aria-label="Row 2, column 2, empty"></button>
+                <button class="cell" type="button" data-cell="5" aria-label="Row 2, column 3, empty"></button>
+                <button class="cell" type="button" data-cell="6" aria-label="Row 3, column 1, empty"></button>
+                <button class="cell" type="button" data-cell="7" aria-label="Row 3, column 2, empty"></button>
+                <button class="cell" type="button" data-cell="8" aria-label="Row 3, column 3, empty"></button>
+                <div class="win-line" id="win-line" aria-hidden="true"></div>
+                <div class="particle-burst" id="particle-burst" aria-hidden="true"></div>
+              </div>
               <div class="result-overlay" id="result-overlay" role="status" aria-live="polite" aria-hidden="true">
                 <p class="result-kicker">ROUND COMPLETE</p>
                 <h2 class="result-title" id="result-title"></h2>
@@ -117,6 +133,28 @@
                 </div>
               </div>
               <p class="score-footnote">Scores reset when you refresh.</p>
+            </section>
+
+            <section class="settings-card" aria-labelledby="settings-title">
+              <div class="section-heading">
+                <p class="eyebrow"><span>04</span> LOOK & FEEL</p>
+              </div>
+              <h2 id="settings-title">Make it yours</h2>
+              <div class="settings-row">
+                <label for="ui-style">Visual style</label>
+                <div class="style-options" id="ui-style" role="radiogroup" aria-label="Visual style">
+                  <button class="style-chip" type="button" data-value="neon" aria-pressed="true">Neon</button>
+                  <button class="style-chip" type="button" data-value="glass" aria-pressed="false">Glass</button>
+                  <button class="style-chip" type="button" data-value="toy" aria-pressed="false">Toy</button>
+                </div>
+              </div>
+              <div class="settings-row">
+                <label for="particles-toggle">Particles</label>
+                <button class="toggle" id="particles-toggle" type="button" aria-pressed="true" aria-label="Particles on">
+                  <span class="toggle-knob"></span>
+                </button>
+              </div>
+              <p class="settings-note">Particles pause automatically if you prefer reduced motion.</p>
             </section>
 
             <section class="learning-card" aria-labelledby="learning-title">
