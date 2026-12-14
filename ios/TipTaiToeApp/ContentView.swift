@@ -11,8 +11,6 @@ struct ContentView: View {
   @State private var boardRotationX: CGFloat = 6
   @State private var boardRotationY: CGFloat = -3
   @State private var dragOffset = CGSize.zero
-  @State private var showParticles = true
-
   private var isLight: Bool { theme == "light" }
   private var activeStyle: String { Palette.validStyles.contains(uiStyle) ? uiStyle : "neon" }
 
@@ -59,19 +57,6 @@ struct ContentView: View {
       Task {
         await model.updateAppIcon(for: newTheme)
       }
-    }
-    .onChange(of: particlesEnabled) { _, enabled in
-      withAnimation(.easeInOut(duration: 0.2)) {
-        showParticles = enabled
-      }
-    }
-    .task {
-      #if os(iOS)
-        let reduceMotion = UIAccessibility.isReduceMotionEnabled
-      #else
-        let reduceMotion = false
-      #endif
-      showParticles = particlesEnabled && !reduceMotion
     }
     .task {
       model.beginIfNeeded()
@@ -333,29 +318,6 @@ struct ContentView: View {
       .stroke(palette.neonBorder, style: StrokeStyle(lineWidth: 1.5))
   }
 
-  private var particleOverlay: some View {
-    TimelineView(.animation(minimumInterval: 1 / 30, paused: false)) { _ in
-      Canvas { ctx, size in
-        guard particlesEnabled else { return }
-        let colors = [palette.human, palette.agent]
-        let count = 24
-        let seed = CGSize(width: size.width, height: size.height)
-        for i in 0..<count {
-          let t = Date().timeIntervalSinceReferenceDate
-          let speed = 0.2 + Double(i % 7) * 0.05
-          let x = (sin(t * speed + Double(i)) * 0.5 + 0.5) * seed.width
-          let y = (cos(t * speed * 0.7 + Double(i) * 1.3) * 0.5 + 0.5) * seed.height
-          let opacity = 0.25 + sin(t * 2 + Double(i)) * 0.15
-          let rect = CGRect(x: x, y: y, width: 5, height: 5)
-          let path = Path(ellipseIn: rect)
-          ctx.fill(path, with: .color(colors[i % colors.count].opacity(opacity)))
-        }
-      }
-    }
-    .allowsHitTesting(false)
-    .opacity(showParticles ? 1 : 0)
-  }
-
   private var board: some View {
     GeometryReader { geometry in
       let cellSize = (geometry.size.width - 2 * 10) / 3
@@ -370,9 +332,6 @@ struct ContentView: View {
               .stroke(palette.boardRim, lineWidth: 1)
           )
           .shadow(color: palette.agent.opacity(0.22), radius: 22, x: 0, y: 0)
-
-        particleOverlay
-          .clipShape(RoundedRectangle(cornerRadius: 18))
 
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
           ForEach(0..<9, id: \.self) { index in

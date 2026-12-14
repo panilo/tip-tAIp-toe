@@ -52,7 +52,6 @@ let agentTurnTimer = null;
 let toastTimer;
 let tiltListeners = null;
 let particlesEnabled = true;
-let ambientParticles = null;
 
 const prefersReducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -681,51 +680,6 @@ window.addEventListener("beforeunload", destroyTilt);
       requestAnimationFrame(step);
     }
 
-    const ambientParticleGroup = new THREE.Group();
-    scene.add(ambientParticleGroup);
-    const ambientPool = [];
-    const ambientCount = 64;
-    const ambientGeo = new THREE.SphereGeometry(0.04, 6, 6);
-    for (let i = 0; i < ambientCount; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: palette().agent,
-        transparent: true,
-        opacity: 0
-      });
-      const mesh = new THREE.Mesh(ambientGeo, mat);
-      mesh.position.set((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 3 - 1);
-      mesh.userData = {
-        baseX: mesh.position.x,
-        baseY: mesh.position.y,
-        speed: 0.2 + Math.random() * 0.6,
-        phase: Math.random() * Math.PI * 2,
-        drift: (Math.random() - 0.5) * 0.003
-      };
-      ambientParticleGroup.add(mesh);
-      ambientPool.push(mesh);
-    }
-
-    let ambientVisible = !reduced;
-    function updateAmbientParticles(delta, time) {
-      if (!ambientVisible) {
-        ambientParticleGroup.visible = false;
-        return;
-      }
-      ambientParticleGroup.visible = true;
-      const pal = palette();
-      ambientPool.forEach((p, i) => {
-        const u = p.userData;
-        p.position.x = u.baseX + Math.sin(time * u.speed + u.phase) * 0.4;
-        p.position.y = u.baseY + Math.cos(time * u.speed * 0.7 + u.phase) * 0.35;
-        p.position.z += u.drift;
-        if (p.position.z > 3) p.position.z = -2;
-        if (p.position.z < -2) p.position.z = 3;
-        const opacity = 0.25 + Math.sin(time * u.speed * 2 + u.phase) * 0.15;
-        p.material.opacity = opacity;
-        p.material.color.setHex(i % 3 === 0 ? pal.human : pal.agent);
-      });
-    }
-
     let winningLineMesh = null;
     function drawWinLine(winner) {
       if (winningLineMesh) {
@@ -762,7 +716,7 @@ window.addEventListener("beforeunload", destroyTilt);
     }
 
     function burst(position, colorHex, count = 32) {
-      if (!ambientVisible) return;
+      if (!particlesEnabled) return;
       const color = new THREE.Color(colorHex);
       const geo = new THREE.SphereGeometry(0.05, 7, 7);
       const ringGeo = new THREE.TorusGeometry(0.08, 0.025, 5, 10);
@@ -811,7 +765,7 @@ window.addEventListener("beforeunload", destroyTilt);
     }
 
     function celebrate(winner) {
-      if (!ambientVisible) return;
+      if (!particlesEnabled) return;
       const pal = palette();
       const color = winner === HUMAN ? pal.human : pal.agent;
       const secondary = winner === HUMAN ? pal.agent : pal.human;
@@ -863,7 +817,6 @@ window.addEventListener("beforeunload", destroyTilt);
       currentRotationY += (targetRotationY - currentRotationY) * 0.08;
       group.rotation.x = currentRotationX;
       group.rotation.y = currentRotationY;
-      updateAmbientParticles(delta, time);
       renderer.render(scene, camera);
     }
     animate();
@@ -900,7 +853,6 @@ window.addEventListener("beforeunload", destroyTilt);
       updateStyle: () => {
         const pal = palette();
         fillLight.color.setHex(pal.agent);
-        ambientPool.forEach((p, i) => p.material.color.setHex(i % 3 === 0 ? pal.human : pal.agent));
         marks3D.forEach(m => {
           const mark = m.userData.mark;
           const color = mark === HUMAN ? pal.human : pal.agent;
@@ -914,8 +866,7 @@ window.addEventListener("beforeunload", destroyTilt);
         if (winningLineMesh) winningLineMesh.material.color.setHex(pal.human);
       },
       setParticles: (enabled) => {
-        ambientVisible = enabled;
-        ambientParticleGroup.visible = enabled;
+        particlesEnabled = enabled;
       },
       syncBoard,
       placeMark,

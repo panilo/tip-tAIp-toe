@@ -592,7 +592,7 @@ h1, h2, p { margin-top: 0; }
 }
 
 .board.three-active .game-mark { opacity: 0; }
-.board.three-active .win-line { z-index: 7; }
+.board.three-active .win-line { display: none; }
 #three-board { inset: 0; }
 #three-board canvas { border-radius: 16px; }
 
