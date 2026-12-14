@@ -68,28 +68,90 @@ Finder keeps the dark icon.
 - The iOS Simulator runtime for the iOS build and simulator runs.
 - iOS 17 or newer, iPadOS 17 or newer, or macOS 14 or newer to run the apps.
 
-### Build
+The project has two schemes. Use `TipTaiToe-iOS` for iPhone and iPad. Use
+`TipTaiToe-macOS` for Mac.
+
+### Build and run in Xcode
 
 1. Open `ios/TipTaiToe.xcodeproj` in Xcode.
-2. Select `TipTaiToe-iOS` for an iPhone or iPad simulator. Select `TipTaiToe-macOS` for the Mac app.
-3. Choose a simulator or **My Mac** as the run destination.
-4. Select **Product > Build** (`⌘B`) to build the app. Select **Product > Run** (`⌘R`) to build and start it.
+2. Select the `TipTaiToe-iOS` or `TipTaiToe-macOS` scheme in the toolbar.
+3. Choose a simulator for the iOS scheme. Choose **My Mac** for the macOS
+   scheme.
+4. Select **Product > Run** (`⌘R`). Xcode builds the app and starts it.
+5. Select **Product > Build** (`⌘B`) to build without starting the app.
 
-To build from Terminal, run these commands from the repository root:
+### Build and run from the terminal
+
+You do not need the Xcode interface. Run all commands from the repository root.
+The `-derivedDataPath build` option puts the app in a known folder. Git ignores
+the `build/` folder.
+
+Build and start the Mac app:
 
 ```sh
 xcodebuild \
   -project ios/TipTaiToe.xcodeproj \
-  -scheme TipTaiToe-iOS \
-  -destination 'generic/platform=iOS Simulator' \
+  -scheme TipTaiToe-macOS \
+  -destination 'platform=macOS' \
+  -derivedDataPath build \
   build
+
+open 'build/Build/Products/Debug/TipTaiToe macOS.app'
+```
+
+Build, install, and start the iPhone or iPad app on a simulator:
+
+```sh
+xcrun simctl list devices available
 
 xcodebuild \
   -project ios/TipTaiToe.xcodeproj \
-  -scheme TipTaiToe-macOS \
-  -destination 'platform=macOS' \
+  -scheme TipTaiToe-iOS \
+  -destination 'platform=iOS Simulator,name=iPhone 17' \
+  -derivedDataPath build \
   build
+
+xcrun simctl boot 'iPhone 17'
+xcrun simctl install booted 'build/Build/Products/Debug-iphonesimulator/TipTaiToe iOS.app'
+xcrun simctl launch booted com.panilo.tiptaiptoe.ios
 ```
+
+Change `iPhone 17` to the device name from the first command. If two
+simulators use the same name, use `-destination 'id=<UDID>'` and pass the UDID
+to `simctl`. The `boot` command prints an error when the simulator already
+runs. The install and launch commands still work.
+
+These commands do not show the app on screen. To play the game, build and run
+the app from Xcode. To check the result without a window, take a screenshot:
+
+```sh
+xcrun simctl io booted screenshot ~/Desktop/simulator.png
+```
+
+Build, install, and start the app on a connected iPhone or iPad:
+
+```sh
+xcrun devicectl list devices
+
+xcodebuild \
+  -project ios/TipTaiToe.xcodeproj \
+  -scheme TipTaiToe-iOS \
+  -destination 'generic/platform=iOS' \
+  -derivedDataPath build \
+  build
+
+xcrun devicectl device install app \
+  --device '<UDID>' \
+  'build/Build/Products/Debug-iphoneos/TipTaiToe iOS.app'
+
+xcrun devicectl device process launch \
+  --device '<UDID>' \
+  com.panilo.tiptaiptoe.ios
+```
+
+A physical device needs a signing identity. Make sure that the signing
+settings of the target contain your development team. You can change the
+development team in Xcode.
 
 The iOS target supports both iPhone and iPad (`TARGETED_DEVICE_FAMILY` 1 and 2).
 The layout adapts to narrow and wide windows. Both app targets compile the game
@@ -135,12 +197,18 @@ xcrun swift-format lint --strict \
   ios/TipTaiToeApp/*.swift
 ```
 
-The asset catalog stores the app icons. If you change the artwork code, run
-this command from the repository root to regenerate its images:
+### Generate the app icons
+
+The asset catalog in `ios/Assets.xcassets` stores the app icons. The PNG files
+come from `ios/Tools/generate_app_icons.swift`. Run this command from the
+repository root after you change the artwork code:
 
 ```sh
 swift ios/Tools/generate_app_icons.swift
 ```
+
+The command writes the icons for both themes and every macOS size. Commit the
+new PNG files with the script change.
 
 The generator draws two shapes of the same artwork. iOS and iPadOS icons fill
 the whole canvas, because the system applies the rounded mask. Mac icons draw
