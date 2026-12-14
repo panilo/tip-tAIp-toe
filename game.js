@@ -13,7 +13,10 @@ const WINNING_LINES = [
 
 const cells = [...document.querySelectorAll(".cell")];
 const gamePanel = document.querySelector(".game-panel");
+const boardScene = document.querySelector("#board-scene");
+const boardEl = document.querySelector("#board");
 const resultOverlay = document.querySelector("#result-overlay");
+const bgCanvas = document.querySelector("#bg-canvas");
 const resultTitle = document.querySelector("#result-title");
 const resultCopy = document.querySelector("#result-copy");
 const resultViewBoard = document.querySelector("#result-view-board");
@@ -41,6 +44,8 @@ let gameOver = false;
 let pendingTransition = null;
 let agentTurnTimer = null;
 let toastTimer;
+let lastPointerMove = 0;
+let parallaxTicking = false;
 
 function readThemePreference() {
   try {
@@ -68,6 +73,7 @@ function applyTheme(theme, persist = false) {
   } catch (error) {
     showToast("Theme changed, but this browser could not save the preference.");
   }
+  drawBackground();
 }
 
 function readSavedLearning() {
@@ -159,12 +165,16 @@ function finishGame(winner) {
     resultTitle.textContent = "You won!";
     resultCopy.textContent = "TAI will remember this one.";
     setStatus("You got it. TAI will remember this one.", "human");
+    const boardRect = boardScene.getBoundingClientRect();
+    spawnParticles("--lime", boardRect, 48);
   } else if (winner === AGENT) {
     stats.agent += 1;
     updatePendingTransition(1);
     resultTitle.textContent = "You lost...";
     resultCopy.textContent = "TAI takes this round. Run it back?";
     setStatus("TAI takes this round. Want a rematch?", "agent");
+    const boardRect = boardScene.getBoundingClientRect();
+    spawnParticles("--violet", boardRect, 28);
   } else {
     stats.draws += 1;
     updatePendingTransition(0.2);
@@ -262,6 +272,7 @@ function beginRound() {
 
 function renderBoard() {
   cells.forEach((cell, index) => {
+    const previouslyMarked = cell.classList.contains("mark-x") || cell.classList.contains("mark-o");
     const mark = board[index];
     const displayedMark = cell.classList.contains("mark-x")
       ? HUMAN
@@ -279,6 +290,13 @@ function renderBoard() {
           }
         }
         cell.replaceChildren(shape);
+        if (!previouslyMarked) {
+          spawnParticles(
+            mark === HUMAN ? "--lime" : "--violet",
+            cell.getBoundingClientRect(),
+            12
+          );
+        }
       } else {
         cell.replaceChildren();
       }
@@ -326,6 +344,146 @@ function showToast(message) {
   toastTimer = window.setTimeout(() => toast.classList.remove("visible"), 3800);
 }
 
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function spawnParticles(color, sourceRect, count = 36) {
+  if (prefersReducedMotion()) return;
+  const cx = sourceRect.left + sourceRect.width / 2;
+  const cy = sourceRect.top + sourceRect.height / 2;
+  const particleColor =
+    color.startsWith("#") || color.startsWith("rgba") || color.startsWith("rgb(")
+      ? color
+      : getComputedStyle(document.documentElement).getPropertyValue(color).trim();
+
+  for (let i = 0; i < count; i++) {
+    const particle = document.createElement("span");
+    particle.className = "particle";
+    particle.style.background = particleColor;
+    particle.style.left = `${cx}px`;
+    particle.style.top = `${cy}px`;
+    particle.style.boxShadow = `0 0 8px ${particleColor}`;
+    const angle = Math.random() * Math.PI * 2;
+    const distance = 60 + Math.random() * 120;
+    const size = 3 + Math.random() * 5;
+    particle.style.width = `${size}px`;
+    particle.style.height = `${size}px`;
+    document.body.appendChild(particle);
+
+    const animation = particle.animate(
+      [
+        { transform: "translate(-50%, -50%) scale(1)", opacity: 1 },
+        {
+          transform: `translate(calc(-50% + ${Math.cos(angle) * distance}px), calc(-50% + ${Math.sin(angle) * distance}px - ${40 + Math.random() * 40}px)) scale(0)`,
+          opacity: 0,
+        },
+      ],
+      {
+        duration: 700 + Math.random() * 500,
+        easing: "cubic-bezier(.2,.75,.25,1)",
+        fill: "forwards",
+      }
+    );
+    animation.onfinish = () => particle.remove();
+  }
+}
+
+function setupParallax() {
+  if (!boardScene || prefersReducedMotion()) return;
+
+  const onMove = (x, y) => {
+    lastPointerMove = performance.now();
+    if (parallaxTicking) return;
+    parallaxTicking = true;
+    requestAnimationFrame(() => {
+      parallaxTicking = false;
+      const rect = boardScene.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const rx = Math.max(-1, Math.min(1, (y - cy) / (window.innerHeight / 2))) * -8;
+      const ry = Math.max(-1, Math.min(1, (x - cx) / (window.innerWidth / 2))) * 10;
+      boardEl.style.transform = `perspective(1200px) rotateX(${8 + rx}deg) rotateY(${-2 + ry}deg) translateZ(-20px)`;
+    });
+  };
+
+  document.addEventListener("mousemove", (e) => onMove(e.clientX, e.clientY));
+  document.addEventListener("touchmove", (e) => {
+    if (e.touches[0]) onMove(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: true });
+
+  window.setInterval(() => {
+    if (performance.now() - lastPointerMove > 120) {
+      boardEl.style.transform = "";
+    }
+  }, 150);
+}
+
+function drawBackground() {
+  if (!bgCanvas) return;
+  const ctx = bgCanvas.getContext("2d");
+  let width, height;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const orbs = [];
+
+  function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    bgCanvas.width = width * dpr;
+    bgCanvas.height = height * dpr;
+    ctx.scale(dpr, dpr);
+  }
+
+  function initOrbs() {
+    orbs.length = 0;
+    const isLight = document.documentElement.dataset.theme === "light";
+    const colors = isLight
+      ? ["rgba(234,51,66,.10)", "rgba(45,109,232,.10)", "rgba(184,160,255,.08)"]
+      : ["rgba(214,249,90,.07)", "rgba(184,160,255,.10)", "rgba(109,90,198,.08)"];
+    for (let i = 0; i < 5; i++) {
+      orbs.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: 80 + Math.random() * 220,
+        dx: (Math.random() - 0.5) * 0.3,
+        dy: (Math.random() - 0.5) * 0.3,
+        color: colors[i % colors.length],
+      });
+    }
+  }
+
+  let frame = 0;
+  function loop() {
+    if (prefersReducedMotion() || frame++ % 2 !== 0) {
+      requestAnimationFrame(loop);
+      return;
+    }
+    ctx.clearRect(0, 0, width, height);
+    for (const orb of orbs) {
+      orb.x += orb.dx;
+      orb.y += orb.dy;
+      if (orb.x < -orb.r) orb.x = width + orb.r;
+      if (orb.x > width + orb.r) orb.x = -orb.r;
+      if (orb.y < -orb.r) orb.y = height + orb.r;
+      if (orb.y > height + orb.r) orb.y = -orb.r;
+      const gradient = ctx.createRadialGradient(orb.x, orb.y, 0, orb.x, orb.y, orb.r);
+      gradient.addColorStop(0, orb.color);
+      gradient.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(orb.x, orb.y, orb.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  resize();
+  initOrbs();
+  loop();
+  window.addEventListener("resize", () => { resize(); initOrbs(); });
+  window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", initOrbs);
+}
+
 function resetLearning() {
   if (!window.confirm("Reset TAI's learned moves? This cannot be undone.")) return;
   qTable = {};
@@ -351,4 +509,6 @@ themeToggle.addEventListener("click", () => {
 applyTheme(readThemePreference());
 readSavedLearning();
 renderStats();
+drawBackground();
+setupParallax();
 beginRound();
