@@ -1,5 +1,7 @@
 const STORAGE_KEY = "tip-taip-toe-learning-v1";
 const THEME_STORAGE_KEY = "tip-taip-toe-theme-v1";
+const STYLE_STORAGE_KEY = "tip-taip-toe-ui-style-v1";
+const PARTICLES_STORAGE_KEY = "tip-taip-toe-particles-v1";
 const HUMAN = "X";
 const AGENT = "O";
 const LEARNING_RATE = 0.35;
@@ -10,6 +12,7 @@ const WINNING_LINES = [
   [0, 3, 6], [1, 4, 7], [2, 5, 8],
   [0, 4, 8], [2, 4, 6]
 ];
+const UI_STYLES = ["neon", "glass", "toy"];
 
 const boardEl = document.querySelector("#board");
 const boardInner = document.querySelector("#board-inner");
@@ -33,6 +36,8 @@ const themeMeta = document.querySelector('meta[name="theme-color"]');
 const favicon = document.querySelector("#app-favicon");
 const winLine = document.querySelector("#win-line");
 const particleBurst = document.querySelector("#particle-burst");
+const styleChips = [...document.querySelectorAll(".style-chip")];
+const particlesToggle = document.querySelector("#particles-toggle");
 
 let board = Array(9).fill(null);
 let qTable = {};
@@ -46,6 +51,10 @@ let pendingTransition = null;
 let agentTurnTimer = null;
 let toastTimer;
 let tiltListeners = null;
+let particlesEnabled = true;
+let ambientParticles = null;
+
+const prefersReducedMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function readThemePreference() {
   try {
@@ -53,6 +62,59 @@ function readThemePreference() {
   } catch (error) {
     showToast("Theme preference could not be loaded. Using the dark theme.");
     return "dark";
+  }
+}
+
+function readStylePreference() {
+  try {
+    const saved = localStorage.getItem(STYLE_STORAGE_KEY);
+    return UI_STYLES.includes(saved) ? saved : "neon";
+  } catch (error) {
+    return "neon";
+  }
+}
+
+function readParticlesPreference() {
+  try {
+    const saved = localStorage.getItem(PARTICLES_STORAGE_KEY);
+    if (saved === null) return !prefersReducedMotion();
+    return saved === "true";
+  } catch (error) {
+    return !prefersReducedMotion();
+  }
+}
+
+function applyStyle(style, persist = false) {
+  const activeStyle = UI_STYLES.includes(style) ? style : "neon";
+  document.documentElement.dataset.uiStyle = activeStyle;
+  styleChips.forEach(chip => {
+    const selected = chip.dataset.value === activeStyle;
+    chip.setAttribute("aria-pressed", String(selected));
+  });
+  if (window.tipTaiToeScene) window.tipTaiToeScene.updateStyle(activeStyle);
+  if (persist) {
+    try {
+      localStorage.setItem(STYLE_STORAGE_KEY, activeStyle);
+    } catch (error) {
+      showToast("Style choice could not be saved.");
+    }
+  }
+}
+
+function applyParticles(enabled, persist = false) {
+  particlesEnabled = enabled && !prefersReducedMotion();
+  const on = particlesEnabled;
+  if (particlesToggle) {
+    particlesToggle.setAttribute("aria-pressed", String(on));
+    particlesToggle.setAttribute("aria-label", `Particles ${on ? "on" : "off"}`);
+  }
+  if (window.tipTaiToeScene) window.tipTaiToeScene.setParticles(on);
+  if (persist) {
+    try {
+      localStorage.setItem(PARTICLES_STORAGE_KEY, String(enabled));
+    } catch (error) {
+      showToast("Particles setting could not be saved.");
+    }
   }
 }
 
@@ -207,6 +269,7 @@ function playAgentTurn() {
     board[action] = AGENT;
     pendingTransition = { state, action };
     renderBoard();
+    if (window.tipTaiToeScene) window.tipTaiToeScene.placeMark(action, AGENT);
 
     if (hasWinner(board, AGENT)) {
       finishGame(AGENT);
@@ -228,6 +291,7 @@ function handleCellClick(event) {
 
   board[action] = HUMAN;
   renderBoard();
+  if (window.tipTaiToeScene) window.tipTaiToeScene.placeMark(action, HUMAN);
   if (hasWinner(board, HUMAN)) {
     finishGame(HUMAN);
     return;
@@ -449,6 +513,19 @@ themeToggle.addEventListener("click", () => {
   applyTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light", true);
 });
 
+styleChips.forEach(chip => {
+  chip.addEventListener("click", () => applyStyle(chip.dataset.value, true));
+});
+
+if (particlesToggle) {
+  particlesToggle.addEventListener("click", () => {
+    const next = particlesToggle.getAttribute("aria-pressed") !== "true";
+    applyParticles(next, true);
+  });
+}
+
+applyStyle(readStylePreference());
+applyParticles(readParticlesPreference());
 applyTheme(readThemePreference());
 readSavedLearning();
 renderStats();
@@ -484,10 +561,22 @@ window.addEventListener("beforeunload", destroyTilt);
     renderer.domElement.style.cssText = "position:absolute;inset:0;pointer-events:none;";
 
     const isLight = () => document.documentElement.dataset.theme === "light";
-    const palette = () => ({
-      human: isLight() ? 0xff3355 : 0xc8ff3d,
-      agent: isLight() ? 0x2d5ff3 : 0xb983ff,
-    });
+    const uiStyle = () => document.documentElement.dataset.uiStyle || "neon";
+    const palettes = {
+      neon: {
+        dark: { human: 0xc8ff3d, agent: 0xb983ff },
+        light: { human: 0xff3355, agent: 0x2d5ff3 }
+      },
+      glass: {
+        dark: { human: 0xd4e0ff, agent: 0x8bb4ff },
+        light: { human: 0xc44a3a, agent: 0x2b5fd6 }
+      },
+      toy: {
+        dark: { human: 0xffcf5e, agent: 0xff8ac7 },
+        light: { human: 0xff9f1c, agent: 0xe83e8c }
+      }
+    };
+    const palette = () => palettes[uiStyle()]?.[isLight() ? "light" : "dark"] || palettes.neon.dark;
 
     const group = new THREE.Group();
     scene.add(group);
@@ -592,6 +681,51 @@ window.addEventListener("beforeunload", destroyTilt);
       requestAnimationFrame(step);
     }
 
+    const ambientParticleGroup = new THREE.Group();
+    scene.add(ambientParticleGroup);
+    const ambientPool = [];
+    const ambientCount = 64;
+    const ambientGeo = new THREE.SphereGeometry(0.04, 6, 6);
+    for (let i = 0; i < ambientCount; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: palette().agent,
+        transparent: true,
+        opacity: 0
+      });
+      const mesh = new THREE.Mesh(ambientGeo, mat);
+      mesh.position.set((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 3 - 1);
+      mesh.userData = {
+        baseX: mesh.position.x,
+        baseY: mesh.position.y,
+        speed: 0.2 + Math.random() * 0.6,
+        phase: Math.random() * Math.PI * 2,
+        drift: (Math.random() - 0.5) * 0.003
+      };
+      ambientParticleGroup.add(mesh);
+      ambientPool.push(mesh);
+    }
+
+    let ambientVisible = !reduced;
+    function updateAmbientParticles(delta, time) {
+      if (!ambientVisible) {
+        ambientParticleGroup.visible = false;
+        return;
+      }
+      ambientParticleGroup.visible = true;
+      const pal = palette();
+      ambientPool.forEach((p, i) => {
+        const u = p.userData;
+        p.position.x = u.baseX + Math.sin(time * u.speed + u.phase) * 0.4;
+        p.position.y = u.baseY + Math.cos(time * u.speed * 0.7 + u.phase) * 0.35;
+        p.position.z += u.drift;
+        if (p.position.z > 3) p.position.z = -2;
+        if (p.position.z < -2) p.position.z = 3;
+        const opacity = 0.25 + Math.sin(time * u.speed * 2 + u.phase) * 0.15;
+        p.material.opacity = opacity;
+        p.material.color.setHex(i % 3 === 0 ? pal.human : pal.agent);
+      });
+    }
+
     let winningLineMesh = null;
     function drawWinLine(winner) {
       if (winningLineMesh) {
@@ -627,18 +761,29 @@ window.addEventListener("beforeunload", destroyTilt);
       }
     }
 
-    function celebrate(winner) {
-      const color = new THREE.Color(winner === HUMAN ? palette().human : palette().agent);
-      const particleCount = 42;
+    function burst(position, colorHex, count = 32) {
+      if (!ambientVisible) return;
+      const color = new THREE.Color(colorHex);
+      const geo = new THREE.SphereGeometry(0.05, 7, 7);
+      const ringGeo = new THREE.TorusGeometry(0.08, 0.025, 5, 10);
+      const starGeo = new THREE.OctahedronGeometry(0.06, 0);
+      const geos = [geo, ringGeo, starGeo];
       const particles = [];
-      const geo = new THREE.SphereGeometry(0.07, 8, 8);
-      for (let i = 0; i < particleCount; i++) {
-        const mat = new THREE.MeshBasicMaterial({ color });
-        const mesh = new THREE.Mesh(geo, mat);
-        const angle = (Math.PI * 2 * i) / particleCount + Math.random() * 0.6;
-        const radius = 0.2 + Math.random() * 0.5;
-        mesh.position.set(Math.cos(angle) * radius, Math.sin(angle) * radius, 0.7);
-        mesh.userData = { angle, speed: 0.025 + Math.random() * 0.035, life: 1 };
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 });
+        const mesh = new THREE.Mesh(geos[i % geos.length], mat);
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+        const spread = 0.15 + Math.random() * 0.25;
+        const velocity = 0.04 + Math.random() * 0.06;
+        mesh.position.set(position.x, position.y, 0.45 + Math.random() * 0.25);
+        mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+        mesh.userData = {
+          vx: Math.cos(angle) * velocity,
+          vy: Math.sin(angle) * velocity,
+          vz: 0.01 + Math.random() * 0.02,
+          life: 1,
+          rotSpeed: { x: (Math.random() - 0.5) * 0.3, y: (Math.random() - 0.5) * 0.3, z: (Math.random() - 0.5) * 0.3 }
+        };
         group.add(mesh);
         particles.push(mesh);
       }
@@ -646,23 +791,55 @@ window.addEventListener("beforeunload", destroyTilt);
       function step(now) {
         const elapsed = (now - start) / 1000;
         particles.forEach(p => {
-          p.userData.life -= 0.02;
-          p.position.x += Math.cos(p.userData.angle) * p.userData.speed;
-          p.position.y += Math.sin(p.userData.angle) * p.userData.speed;
-          p.position.z += 0.02;
+          p.userData.life -= 0.025;
+          p.position.x += p.userData.vx;
+          p.position.y += p.userData.vy;
+          p.position.z += p.userData.vz;
+          p.userData.vx *= 0.97;
+          p.userData.vy *= 0.97;
+          p.userData.vz *= 0.97;
+          p.rotation.x += p.userData.rotSpeed.x;
+          p.rotation.y += p.userData.rotSpeed.y;
+          p.rotation.z += p.userData.rotSpeed.z;
           p.scale.setScalar(p.userData.life);
           p.material.opacity = p.userData.life;
         });
-        if (elapsed < 1.2) requestAnimationFrame(step);
+        if (elapsed < 1.0) requestAnimationFrame(step);
         else particles.forEach(p => group.remove(p));
       }
       requestAnimationFrame(step);
+    }
+
+    function celebrate(winner) {
+      if (!ambientVisible) return;
+      const pal = palette();
+      const color = winner === HUMAN ? pal.human : pal.agent;
+      const secondary = winner === HUMAN ? pal.agent : pal.human;
+      const line = WINNING_LINES.find(candidate => candidate.every(index => board[index] === winner));
+      if (line) {
+        const p1 = cellWorldPosition(line[0]);
+        const p2 = cellWorldPosition(line[2]);
+        const center = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+        burst(center, color, 72);
+        setTimeout(() => burst(center, secondary, 48), 180);
+      }
+      for (let i = 0; i < 9; i++) {
+        if (board[i] === winner) {
+          burst(cellWorldPosition(i), color, 24);
+        }
+      }
+    }
+
+    function placeMark(index, mark) {
+      const pal = palette();
+      burst(cellWorldPosition(index), mark === HUMAN ? pal.human : pal.agent, 28);
     }
 
     let targetRotationX = 0.05;
     let targetRotationY = -0.02;
     let currentRotationX = targetRotationX;
     let currentRotationY = targetRotationY;
+    let lastTime = performance.now();
 
     function syncTilt() {
       const board = document.querySelector("#board");
@@ -677,11 +854,16 @@ window.addEventListener("beforeunload", destroyTilt);
     function animate() {
       if (!running) return;
       requestAnimationFrame(animate);
+      const now = performance.now();
+      const delta = (now - lastTime) / 1000;
+      const time = now / 1000;
+      lastTime = now;
       syncTilt();
       currentRotationX += (targetRotationX - currentRotationX) * 0.08;
       currentRotationY += (targetRotationY - currentRotationY) * 0.08;
       group.rotation.x = currentRotationX;
       group.rotation.y = currentRotationY;
+      updateAmbientParticles(delta, time);
       renderer.render(scene, camera);
     }
     animate();
@@ -715,7 +897,28 @@ window.addEventListener("beforeunload", destroyTilt);
           });
         });
       },
+      updateStyle: () => {
+        const pal = palette();
+        fillLight.color.setHex(pal.agent);
+        ambientPool.forEach((p, i) => p.material.color.setHex(i % 3 === 0 ? pal.human : pal.agent));
+        marks3D.forEach(m => {
+          const mark = m.userData.mark;
+          const color = mark === HUMAN ? pal.human : pal.agent;
+          m.children.forEach(child => {
+            if (child.material) {
+              child.material.color.setHex(color);
+              child.material.emissive.setHex(color);
+            }
+          });
+        });
+        if (winningLineMesh) winningLineMesh.material.color.setHex(pal.human);
+      },
+      setParticles: (enabled) => {
+        ambientVisible = enabled;
+        ambientParticleGroup.visible = enabled;
+      },
       syncBoard,
+      placeMark,
       finishGame: (winner) => {
         drawWinLine(winner);
         celebrate(winner);

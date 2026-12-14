@@ -5,12 +5,16 @@ struct ContentView: View {
   @State private var selectedTab = 0
   @Environment(\.scenePhase) private var scenePhase
   @AppStorage("tip-taip-toe-native-theme-v1") private var theme = "dark"
+  @AppStorage("tip-taip-toe-native-style-v1") private var uiStyle = "neon"
+  @AppStorage("tip-taip-toe-native-particles-v1") private var particlesEnabled = true
   @State private var confirmsLearningReset = false
   @State private var boardRotationX: CGFloat = 6
   @State private var boardRotationY: CGFloat = -3
   @State private var dragOffset = CGSize.zero
+  @State private var showParticles = true
 
   private var isLight: Bool { theme == "light" }
+  private var activeStyle: String { Palette.validStyles.contains(uiStyle) ? uiStyle : "neon" }
 
   var body: some View {
     TabView(selection: $selectedTab) {
@@ -55,6 +59,19 @@ struct ContentView: View {
       Task {
         await model.updateAppIcon(for: newTheme)
       }
+    }
+    .onChange(of: particlesEnabled) { _, enabled in
+      withAnimation(.easeInOut(duration: 0.2)) {
+        showParticles = enabled
+      }
+    }
+    .task {
+      #if os(iOS)
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+      #else
+        let reduceMotion = false
+      #endif
+      showParticles = particlesEnabled && !reduceMotion
     }
     .task {
       model.beginIfNeeded()
@@ -117,18 +134,42 @@ struct ContentView: View {
             Label(isLight ? "Light theme" : "Dark theme", systemImage: isLight ? "sun.max" : "moon")
           }
           .tint(palette.accent)
-          Text("Your theme choice is saved on this device.")
+
+          Text("Visual style")
+            .font(.system(size: 14, weight: .semibold))
+            .padding(.top, 8)
+          HStack(spacing: 10) {
+            ForEach(Palette.validStyles, id: \.self) { style in
+              Button {
+                uiStyle = style
+              } label: {
+                Text(style.capitalized)
+                  .font(.system(size: 13, weight: activeStyle == style ? .semibold : .medium))
+                  .padding(.horizontal, 14)
+                  .padding(.vertical, 7)
+                  .background(activeStyle == style ? palette.playerXBackground : palette.surface, in: Capsule())
+                  .overlay(Capsule().stroke(activeStyle == style ? palette.human : palette.line, lineWidth: 1))
+                  .foregroundStyle(activeStyle == style ? palette.human : palette.text)
+              }
+              .buttonStyle(.plain)
+              .accessibilityLabel("\(style.capitalized) style")
+            }
+          }
+
+          Toggle(
+            isOn: Binding(
+              get: { particlesEnabled },
+              set: { particlesEnabled = $0 }
+            )
+          ) {
+            Text("Particles")
+          }
+          .tint(palette.accent)
+          .padding(.top, 8)
+
+          Text("Particles pause automatically when Reduce Motion is on.")
             .font(.system(size: 12))
             .foregroundStyle(palette.muted)
-          #if os(macOS)
-            Text("The Dock icon follows this theme while the app runs.")
-              .font(.system(size: 12))
-              .foregroundStyle(palette.muted)
-          #else
-            Text("The Home Screen icon follows this theme.")
-              .font(.system(size: 12))
-              .foregroundStyle(palette.muted)
-          #endif
         }
         .padding(20)
         .background(palette.surface, in: RoundedRectangle(cornerRadius: 18))
@@ -292,6 +333,29 @@ struct ContentView: View {
       .stroke(palette.neonBorder, style: StrokeStyle(lineWidth: 1.5))
   }
 
+  private var particleOverlay: some View {
+    TimelineView(.animation(minimumInterval: 1 / 30, paused: false)) { _ in
+      Canvas { ctx, size in
+        guard particlesEnabled else { return }
+        let colors = [palette.human, palette.agent]
+        let count = 24
+        let seed = CGSize(width: size.width, height: size.height)
+        for i in 0..<count {
+          let t = Date().timeIntervalSinceReferenceDate
+          let speed = 0.2 + Double(i % 7) * 0.05
+          let x = (sin(t * speed + Double(i)) * 0.5 + 0.5) * seed.width
+          let y = (cos(t * speed * 0.7 + Double(i) * 1.3) * 0.5 + 0.5) * seed.height
+          let opacity = 0.25 + sin(t * 2 + Double(i)) * 0.15
+          let rect = CGRect(x: x, y: y, width: 5, height: 5)
+          let path = Path(ellipseIn: rect)
+          ctx.fill(path, with: .color(colors[i % colors.count].opacity(opacity)))
+        }
+      }
+    }
+    .allowsHitTesting(false)
+    .opacity(showParticles ? 1 : 0)
+  }
+
   private var board: some View {
     GeometryReader { geometry in
       let cellSize = (geometry.size.width - 2 * 10) / 3
@@ -306,6 +370,9 @@ struct ContentView: View {
               .stroke(palette.boardRim, lineWidth: 1)
           )
           .shadow(color: palette.agent.opacity(0.22), radius: 22, x: 0, y: 0)
+
+        particleOverlay
+          .clipShape(RoundedRectangle(cornerRadius: 18))
 
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
           ForEach(0..<9, id: \.self) { index in
@@ -515,7 +582,7 @@ struct ContentView: View {
     }
   }
 
-  private var palette: Palette { Palette(light: isLight) }
+  private var palette: Palette { Palette(style: activeStyle, light: isLight) }
 
   private func playerLabel(mark: String, name: String, description: String, color: Color)
     -> some View
@@ -660,44 +727,144 @@ private struct NeonOMark: View {
 }
 
 private struct Palette {
+  static let validStyles = ["neon", "glass", "toy"]
+  let style: String
   let light: Bool
 
+  var playerXBackground: Color {
+    human.opacity(light ? 0.12 : 0.16)
+  }
+
   var background: Color {
-    light ? Color(red: 0.96, green: 0.97, blue: 0.99) : Color(red: 0.04, green: 0.045, blue: 0.08)
+    switch style {
+    case "glass":
+      return light ? Color(red: 0.93, green: 0.95, blue: 0.97) : Color(red: 0.05, green: 0.06, blue: 0.10)
+    case "toy":
+      return light ? Color(red: 1.0, green: 0.969, blue: 0.941) : Color(red: 0.102, green: 0.11, blue: 0.169)
+    default:
+      return light ? Color(red: 0.96, green: 0.97, blue: 0.99) : Color(red: 0.04, green: 0.045, blue: 0.08)
+    }
   }
+
   var surface: Color {
-    light ? Color(red: 0.98, green: 0.99, blue: 1) : Color(red: 0.08, green: 0.09, blue: 0.14)
+    switch style {
+    case "glass":
+      return light ? Color(red: 0.98, green: 0.99, blue: 1).opacity(0.72) : Color(red: 0.12, green: 0.13, blue: 0.18).opacity(0.45)
+    case "toy":
+      return light ? Color(red: 1.0, green: 1.0, blue: 1.0) : Color(red: 0.145, green: 0.153, blue: 0.259)
+    default:
+      return light ? Color(red: 0.98, green: 0.99, blue: 1) : Color(red: 0.08, green: 0.09, blue: 0.14)
+    }
   }
+
   var resultSurface: Color {
-    light ? Color(red: 0.98, green: 0.99, blue: 1) : Color(red: 0.06, green: 0.07, blue: 0.11)
+    switch style {
+    case "glass":
+      return light ? Color(red: 0.98, green: 0.99, blue: 1).opacity(0.78) : Color(red: 0.10, green: 0.11, blue: 0.16).opacity(0.55)
+    case "toy":
+      return light ? Color(red: 1.0, green: 1.0, blue: 1.0) : Color(red: 0.157, green: 0.169, blue: 0.282)
+    default:
+      return light ? Color(red: 0.98, green: 0.99, blue: 1) : Color(red: 0.06, green: 0.07, blue: 0.11)
+    }
   }
+
   var boardSurface: Color {
-    light ? Color(red: 0.94, green: 0.96, blue: 0.99) : Color(red: 0.10, green: 0.11, blue: 0.18)
+    switch style {
+    case "glass":
+      return light ? Color(red: 0.96, green: 0.97, blue: 0.99).opacity(0.60) : Color(red: 0.14, green: 0.15, blue: 0.21).opacity(0.55)
+    case "toy":
+      return light ? Color(red: 0.953, green: 0.922, blue: 0.894) : Color(red: 0.239, green: 0.216, blue: 0.361)
+    default:
+      return light ? Color(red: 0.94, green: 0.96, blue: 0.99) : Color(red: 0.10, green: 0.11, blue: 0.18)
+    }
   }
+
   var cell: Color {
-    light ? Color(red: 0.95, green: 0.97, blue: 1) : Color(red: 0.13, green: 0.14, blue: 0.22)
+    switch style {
+    case "glass":
+      return light ? Color(red: 0.98, green: 0.99, blue: 1).opacity(0.75) : Color(red: 0.18, green: 0.19, blue: 0.25).opacity(0.55)
+    case "toy":
+      return light ? Color(red: 1.0, green: 0.957, blue: 0.922) : Color(red: 0.204, green: 0.216, blue: 0.361)
+    default:
+      return light ? Color(red: 0.95, green: 0.97, blue: 1) : Color(red: 0.13, green: 0.14, blue: 0.22)
+    }
   }
+
   var line: Color {
-    light ? Color(red: 0.80, green: 0.85, blue: 0.95) : Color(red: 0.18, green: 0.19, blue: 0.30)
+    switch style {
+    case "glass":
+      return light ? Color(red: 0.75, green: 0.80, blue: 0.88) : Color(red: 0.25, green: 0.27, blue: 0.36)
+    case "toy":
+      return light ? Color(red: 0.878, green: 0.839, blue: 0.808) : Color(red: 0.235, green: 0.247, blue: 0.388)
+    default:
+      return light ? Color(red: 0.80, green: 0.85, blue: 0.95) : Color(red: 0.18, green: 0.19, blue: 0.30)
+    }
   }
+
   var boardRim: Color {
-    light ? Color(red: 0.70, green: 0.78, blue: 0.92) : Color(red: 0.22, green: 0.24, blue: 0.38)
+    switch style {
+    case "glass":
+      return light ? Color(red: 0.65, green: 0.72, blue: 0.85) : Color(red: 0.30, green: 0.32, blue: 0.42)
+    case "toy":
+      return light ? Color(red: 0.82, green: 0.78, blue: 0.75) : Color(red: 0.294, green: 0.306, blue: 0.459)
+    default:
+      return light ? Color(red: 0.70, green: 0.78, blue: 0.92) : Color(red: 0.22, green: 0.24, blue: 0.38)
+    }
   }
+
   var text: Color {
-    light ? Color(red: 0.08, green: 0.10, blue: 0.17) : Color(red: 0.95, green: 0.95, blue: 0.98)
+    switch style {
+    case "toy":
+      return light ? Color(red: 0.165, green: 0.129, blue: 0.239) : Color(red: 1.0, green: 0.973, blue: 0.941)
+    default:
+      return light ? Color(red: 0.08, green: 0.10, blue: 0.17) : Color(red: 0.95, green: 0.95, blue: 0.98)
+    }
   }
+
   var muted: Color {
-    light ? Color(red: 0.38, green: 0.42, blue: 0.52) : Color(red: 0.55, green: 0.57, blue: 0.72)
+    switch style {
+    case "glass":
+      return light ? Color(red: 0.36, green: 0.40, blue: 0.50) : Color(red: 0.60, green: 0.62, blue: 0.75)
+    case "toy":
+      return light ? Color(red: 0.49, green: 0.435, blue: 0.561) : Color(red: 0.69, green: 0.659, blue: 0.784)
+    default:
+      return light ? Color(red: 0.38, green: 0.42, blue: 0.52) : Color(red: 0.55, green: 0.57, blue: 0.72)
+    }
   }
+
   var accent: Color {
-    light ? Color(red: 0.90, green: 0.10, blue: 0.22) : Color(red: 0.78, green: 1.0, blue: 0.24)
+    switch style {
+    case "glass":
+      return light ? Color(red: 0.77, green: 0.29, blue: 0.23) : Color(red: 0.83, green: 0.88, blue: 1)
+    case "toy":
+      return light ? Color(red: 1.0, green: 0.624, blue: 0.11) : Color(red: 1.0, green: 0.812, blue: 0.369)
+    default:
+      return light ? Color(red: 0.90, green: 0.10, blue: 0.22) : Color(red: 0.78, green: 1.0, blue: 0.24)
+    }
   }
+
   var human: Color { accent }
+
   var agent: Color {
-    light ? Color(red: 0.18, green: 0.37, blue: 0.95) : Color(red: 0.73, green: 0.52, blue: 1)
+    switch style {
+    case "glass":
+      return light ? Color(red: 0.18, green: 0.37, blue: 0.95) : Color(red: 0.73, green: 0.52, blue: 1)
+    case "toy":
+      return light ? Color(red: 0.91, green: 0.243, blue: 0.549) : Color(red: 1.0, green: 0.541, blue: 0.78)
+    default:
+      return light ? Color(red: 0.18, green: 0.37, blue: 0.95) : Color(red: 0.73, green: 0.52, blue: 1)
+    }
   }
+
   var neonBorder: Color {
-    light ? Color(red: 0.90, green: 0.10, blue: 0.22).opacity(0.45) : Color(red: 0.78, green: 1.0, blue: 0.24).opacity(0.45)
+    switch style {
+    case "glass":
+      return light ? Color(red: 0.77, green: 0.29, blue: 0.23).opacity(0.30) : Color(red: 0.83, green: 0.88, blue: 1).opacity(0.35)
+    case "toy":
+      return light ? Color(red: 1.0, green: 0.624, blue: 0.11).opacity(0.35) : Color(red: 1.0, green: 0.812, blue: 0.369).opacity(0.45)
+    default:
+      return light ? Color(red: 0.90, green: 0.10, blue: 0.22).opacity(0.45) : Color(red: 0.78, green: 1.0, blue: 0.24).opacity(0.45)
+    }
   }
 }
 
