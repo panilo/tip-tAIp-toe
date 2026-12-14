@@ -58,8 +58,9 @@ Both apps use the same game engine. They save TAI's learning and the theme on
 the device. The session score resets when you close an app.
 
 The app icon shows X and O inside a rounded square. On iPhone and iPad, the
-theme changes the Home Screen icon. On Mac, the theme changes the Dock icon
-while the app runs.
+theme changes the Home Screen icon. iOS asks for confirmation when it changes.
+On Mac, the theme changes the Dock icon while the app runs. The Mac app file in
+Finder keeps the dark icon.
 
 ### Requirements
 
@@ -140,6 +141,11 @@ this command from the repository root to regenerate its images:
 ```sh
 swift ios/Tools/generate_app_icons.swift
 ```
+
+The generator draws two shapes of the same artwork. iOS and iPadOS icons fill
+the whole canvas, because the system applies the rounded mask. Mac icons draw
+their own rounded square on a transparent canvas, because the Dock shows the
+image as it is.
 
 ### Debug the apps
 

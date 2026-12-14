@@ -3,6 +3,7 @@ import SwiftUI
 struct ContentView: View {
   @State private var model = GameViewModel()
   @State private var selectedTab = 0
+  @Environment(\.scenePhase) private var scenePhase
   @AppStorage("tip-taip-toe-native-theme-v1") private var theme = "dark"
   @State private var confirmsLearningReset = false
 
@@ -54,8 +55,18 @@ struct ContentView: View {
     }
     .task {
       model.beginIfNeeded()
-      await model.updateAppIcon(for: theme)
+      #if os(macOS)
+        await model.updateAppIcon(for: theme, reportFailure: false)
+      #endif
     }
+    #if os(macOS)
+      .onChange(of: scenePhase) { _, newPhase in
+        guard newPhase == .active else { return }
+        Task {
+          await model.updateAppIcon(for: theme, reportFailure: false)
+        }
+      }
+    #endif
   }
 
   private var gameScreen: some View {

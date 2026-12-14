@@ -87,10 +87,13 @@ final class GameViewModel {
     message = nil
   }
 
-  func updateAppIcon(for theme: String) async {
+  func updateAppIcon(for theme: String, reportFailure: Bool = true) async {
     do {
       try await AppIconManager.update(for: theme)
+    } catch is CancellationError {
+      return
     } catch {
+      guard reportFailure else { return }
       message = "The app icon could not be updated: \(error.localizedDescription)"
     }
   }

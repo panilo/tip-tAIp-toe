@@ -7,98 +7,145 @@ import UniformTypeIdentifiers
 private struct IconPalette {
   let backgroundTop: CGColor
   let backgroundBottom: CGColor
-  let tile: CGColor
-  let border: CGColor
+  let edge: CGColor
   let human: CGColor
   let agent: CGColor
 }
 
-private func color(_ red: UInt8, _ green: UInt8, _ blue: UInt8) -> CGColor {
+private enum IconShape {
+  /// iOS and iPadOS mask the icon themselves, so the artwork fills the canvas.
+  case fullBleed
+  /// macOS shows the artwork as it is, so the icon draws its own rounded square.
+  case roundedSquare
+}
+
+private let canvas: CGFloat = 1024
+/// macOS icons follow Apple's template: an 824 pt rounded square on a 1024 pt canvas.
+private let macOSInset: CGFloat = 100
+private let macOSRadius: CGFloat = 185
+
+private func color(_ red: UInt8, _ green: UInt8, _ blue: UInt8, alpha: CGFloat = 1) -> CGColor {
   CGColor(
     red: CGFloat(red) / 255,
     green: CGFloat(green) / 255,
     blue: CGFloat(blue) / 255,
-    alpha: 1
+    alpha: alpha
   )
 }
 
-private func drawIcon(palette: IconPalette, size: Int = 1024) -> CGImage {
-  let colorSpace = CGColorSpaceCreateDeviceRGB()
-  let context = CGContext(
-    data: nil,
-    width: size,
-    height: size,
-    bitsPerComponent: 8,
-    bytesPerRow: 0,
-    space: colorSpace,
-    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-  )!
-  let scale = CGFloat(size) / 1024
-  context.scaleBy(x: scale, y: scale)
-
-  let gradient = CGGradient(
-    colorsSpace: colorSpace,
-    colors: [palette.backgroundTop, palette.backgroundBottom] as CFArray,
-    locations: [0, 1]
-  )!
-  context.drawLinearGradient(
-    gradient,
-    start: CGPoint(x: 0, y: 0),
-    end: CGPoint(x: 1024, y: 1024),
-    options: []
-  )
-
-  let tile = CGRect(x: 180, y: 180, width: 664, height: 664)
-  let tilePath = CGPath(
-    roundedRect: tile,
-    cornerWidth: 150,
-    cornerHeight: 150,
-    transform: nil
-  )
-  context.addPath(tilePath)
-  context.setFillColor(palette.tile)
-  context.fillPath()
-  context.addPath(tilePath)
-  context.setStrokeColor(palette.border)
-  context.setLineWidth(22)
-  context.strokePath()
-
-  let markHalfSize: CGFloat = 54
-  let xCenter = CGPoint(x: 412, y: 512)
-  context.setStrokeColor(palette.human)
-  context.setLineWidth(34)
-  context.setLineCap(.round)
-  context.move(to: CGPoint(x: xCenter.x - markHalfSize, y: xCenter.y - markHalfSize))
-  context.addLine(to: CGPoint(x: xCenter.x + markHalfSize, y: xCenter.y + markHalfSize))
-  context.move(to: CGPoint(x: xCenter.x - markHalfSize, y: xCenter.y + markHalfSize))
-  context.addLine(to: CGPoint(x: xCenter.x + markHalfSize, y: xCenter.y - markHalfSize))
-  context.strokePath()
-
-  let agentCenter = CGPoint(x: 612, y: 512)
-  context.setStrokeColor(palette.agent)
-  context.setLineWidth(34)
-  context.strokeEllipse(
-    in: CGRect(
-      x: agentCenter.x - markHalfSize,
-      y: agentCenter.y - markHalfSize,
-      width: markHalfSize * 2,
-      height: markHalfSize * 2
-    )
-  )
-
-  return context.makeImage()!
-}
-
-private func resized(_ image: CGImage, to size: Int) -> CGImage {
-  let context = CGContext(
+private func makeContext(size: Int, opaque: Bool) -> CGContext {
+  let alphaInfo: CGImageAlphaInfo = opaque ? .noneSkipLast : .premultipliedLast
+  return CGContext(
     data: nil,
     width: size,
     height: size,
     bitsPerComponent: 8,
     bytesPerRow: 0,
     space: CGColorSpaceCreateDeviceRGB(),
-    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    bitmapInfo: alphaInfo.rawValue
   )!
+}
+
+private func drawMarks(in context: CGContext, palette: IconPalette) {
+  let center = CGPoint(x: canvas / 2, y: canvas / 2)
+  // The two marks keep an even gap and equal margins inside the tile.
+  let offset: CGFloat = 188
+  let halfSize: CGFloat = 107
+  let lineWidth: CGFloat = 92
+
+  let crossCenter = CGPoint(x: center.x - offset, y: center.y)
+  context.setStrokeColor(palette.human)
+  context.setLineWidth(lineWidth)
+  context.setLineCap(.round)
+  context.move(to: CGPoint(x: crossCenter.x - halfSize, y: crossCenter.y - halfSize))
+  context.addLine(to: CGPoint(x: crossCenter.x + halfSize, y: crossCenter.y + halfSize))
+  context.move(to: CGPoint(x: crossCenter.x - halfSize, y: crossCenter.y + halfSize))
+  context.addLine(to: CGPoint(x: crossCenter.x + halfSize, y: crossCenter.y - halfSize))
+  context.strokePath()
+
+  let circleCenter = CGPoint(x: center.x + offset, y: center.y)
+  context.setStrokeColor(palette.agent)
+  context.setLineWidth(lineWidth)
+  context.strokeEllipse(
+    in: CGRect(
+      x: circleCenter.x - halfSize,
+      y: circleCenter.y - halfSize,
+      width: halfSize * 2,
+      height: halfSize * 2
+    )
+  )
+}
+
+private func drawIcon(palette: IconPalette, shape: IconShape, size: Int = 1024) -> CGImage {
+  let context = makeContext(size: size, opaque: shape == .fullBleed)
+  let scale = CGFloat(size) / canvas
+  context.scaleBy(x: scale, y: scale)
+  context.setAllowsAntialiasing(true)
+
+  let inset = shape == .roundedSquare ? macOSInset : 0
+  let radius = shape == .roundedSquare ? macOSRadius : 0
+  let shapeRect = CGRect(
+    x: inset,
+    y: inset,
+    width: canvas - inset * 2,
+    height: canvas - inset * 2
+  )
+  let shapePath = CGPath(
+    roundedRect: shapeRect,
+    cornerWidth: radius,
+    cornerHeight: radius,
+    transform: nil
+  )
+  let gradient = CGGradient(
+    colorsSpace: CGColorSpaceCreateDeviceRGB(),
+    colors: [palette.backgroundTop, palette.backgroundBottom] as CFArray,
+    locations: [0, 1]
+  )!
+
+  if shape == .roundedSquare {
+    context.saveGState()
+    context.setShadow(
+      offset: CGSize(width: 0, height: -10),
+      blur: 26,
+      color: color(0, 0, 0, alpha: 0.24)
+    )
+    context.addPath(shapePath)
+    context.setFillColor(palette.backgroundBottom)
+    context.fillPath()
+    context.restoreGState()
+  }
+
+  context.saveGState()
+  if shape == .roundedSquare {
+    context.addPath(shapePath)
+    context.clip()
+  }
+  context.drawLinearGradient(
+    gradient,
+    start: CGPoint(x: 0, y: canvas),
+    end: CGPoint(x: canvas, y: 0),
+    options: []
+  )
+  context.restoreGState()
+
+  if shape == .roundedSquare {
+    context.saveGState()
+    context.addPath(shapePath)
+    context.clip()
+    context.addPath(shapePath)
+    context.setStrokeColor(palette.edge)
+    context.setLineWidth(6)
+    context.strokePath()
+    context.restoreGState()
+  }
+
+  drawMarks(in: context, palette: palette)
+
+  return context.makeImage()!
+}
+
+private func resized(_ image: CGImage, to size: Int) -> CGImage {
+  let context = makeContext(size: size, opaque: false)
   context.interpolationQuality = .high
   context.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
   return context.makeImage()!
@@ -125,67 +172,61 @@ private func writePNG(_ image: CGImage, to url: URL) throws {
   }
 }
 
-private func writeIconSet(
-  _ image: CGImage,
-  directory: URL,
-  filename: String
-) throws {
-  try writePNG(image, to: directory.appendingPathComponent(filename))
-}
-
 private let darkPalette = IconPalette(
-  backgroundTop: color(16, 17, 29),
-  backgroundBottom: color(35, 38, 60),
-  tile: color(28, 31, 49),
-  border: color(65, 69, 94),
+  backgroundTop: color(43, 46, 74),
+  backgroundBottom: color(12, 13, 22),
+  edge: color(255, 255, 255, alpha: 0.12),
   human: color(211, 243, 107),
   agent: color(168, 149, 255)
 )
 private let lightPalette = IconPalette(
-  backgroundTop: color(244, 246, 251),
-  backgroundBottom: color(225, 232, 244),
-  tile: color(255, 255, 255),
-  border: color(203, 212, 227),
-  human: color(229, 45, 58),
+  backgroundTop: color(251, 252, 254),
+  backgroundBottom: color(211, 222, 242),
+  edge: color(0, 0, 0, alpha: 0.08),
+  human: color(226, 58, 72),
   agent: color(40, 98, 232)
 )
 
 let assetCatalog = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
   .appendingPathComponent("ios/Assets.xcassets")
-let darkIcon = drawIcon(palette: darkPalette)
-let lightIcon = drawIcon(palette: lightPalette)
+let appIconSet = assetCatalog.appendingPathComponent("AppIcon.appiconset")
 
 do {
-  let appIconSet = assetCatalog.appendingPathComponent("AppIcon.appiconset")
-  try writeIconSet(darkIcon, directory: appIconSet, filename: "AppIcon-iOS.png")
+  try writePNG(
+    drawIcon(palette: darkPalette, shape: .fullBleed),
+    to: appIconSet.appendingPathComponent("AppIcon-iOS.png")
+  )
+  try writePNG(
+    drawIcon(palette: lightPalette, shape: .fullBleed),
+    to:
+      assetCatalog
+      .appendingPathComponent("AppIcon-Light.appiconset")
+      .appendingPathComponent("AppIcon-Light.png")
+  )
+
+  let runtimeIcons = [("Dark", darkPalette), ("Light", lightPalette)]
+  for (name, palette) in runtimeIcons {
+    try writePNG(
+      drawIcon(palette: palette, shape: .roundedSquare),
+      to:
+        assetCatalog
+        .appendingPathComponent("GameIcon-\(name).imageset")
+        .appendingPathComponent("GameIcon-\(name).png")
+    )
+  }
+
+  let macOSIcon = drawIcon(palette: darkPalette, shape: .roundedSquare)
   for (points, scale) in [
     (16, 1), (16, 2), (32, 1), (32, 2), (128, 1), (128, 2),
     (256, 1), (256, 2), (512, 1), (512, 2),
   ] {
-    let pixels = points * scale
     let suffix = scale == 1 ? "" : "@2x"
-    let filename = "AppIcon-mac-\(points)\(suffix).png"
     try writePNG(
-      resized(darkIcon, to: pixels),
-      to: appIconSet.appendingPathComponent(filename)
+      resized(macOSIcon, to: points * scale),
+      to: appIconSet.appendingPathComponent("AppIcon-mac-\(points)\(suffix).png")
     )
   }
 
-  try writeIconSet(
-    lightIcon,
-    directory: assetCatalog.appendingPathComponent("AppIcon-Light.appiconset"),
-    filename: "AppIcon-Light.png"
-  )
-  try writeIconSet(
-    darkIcon,
-    directory: assetCatalog.appendingPathComponent("GameIcon-Dark.imageset"),
-    filename: "GameIcon-Dark.png"
-  )
-  try writeIconSet(
-    lightIcon,
-    directory: assetCatalog.appendingPathComponent("GameIcon-Light.imageset"),
-    filename: "GameIcon-Light.png"
-  )
   print("Generated dark and light app icons in \(assetCatalog.path)")
 } catch {
   fputs("Could not generate app icons: \(error.localizedDescription)\n", stderr)
