@@ -43,8 +43,8 @@ Use **Reset what TAI learned** to clear its stored Q-table and learning count. T
 - `index.html` — page structure and accessible game controls.
 - `style.css` — responsive layout, colors, and visual design.
 - `game.js` — tic-tac-toe rules, Q-learning, and browser persistence.
-- `favicon.svg` — the X/O icon shown in browser tabs.
-- `favicon-light.svg` — the red-and-blue X/O icon used in light mode.
+- `favicon.svg` — the X/O icon shown in browser tabs. Generated from the iOS app icon.
+- `favicon-light.svg` — the red-and-blue X/O icon used in light mode. Generated from the iOS app icon.
 - `ios/` — native SwiftUI apps for iPhone, iPad, and Mac, plus the shared game engine and tests.
 
 This project uses plain HTML, CSS, and JavaScript. The fonts are loaded from Google Fonts; the game itself has no runtime dependencies.
@@ -199,21 +199,36 @@ xcrun swift-format lint --strict \
 
 ### Generate the app icons
 
+The iOS icon is the source of the artwork. All other icons come from it.
+
 The asset catalog in `ios/Assets.xcassets` stores the app icons. The PNG files
-come from `ios/Tools/generate_app_icons.swift`. Run this command from the
-repository root after you change the artwork code:
+and the web favicons come from `ios/Tools/generate_app_icons.swift`. Run this
+command from the repository root after you change the artwork code:
 
 ```sh
 swift ios/Tools/generate_app_icons.swift
 ```
 
-The command writes the icons for both themes and every macOS size. Commit the
-new PNG files with the script change.
+The command writes these files:
+
+- `ios/Assets.xcassets/AppIcon.appiconset` and `AppIcon-Light.appiconset`,
+  with the iOS icon and every macOS size.
+- `ios/Assets.xcassets/GameIcon-Dark.imageset` and `GameIcon-Light.imageset`,
+  which set the Mac Dock icon at run time.
+- `favicon.svg` and `favicon-light.svg` in the repository root.
+
+Commit the new files with the change to the generator. Do not edit the
+favicons by hand, because the next run of the command replaces them.
 
 The generator draws two shapes of the same artwork. iOS and iPadOS icons fill
 the whole canvas, because the system applies the rounded mask. Mac icons draw
 their own rounded square on a transparent canvas, because the Dock shows the
 image as it is.
+
+A favicon has no system mask, so the SVG draws the rounded corners itself. It
+uses the same corner fraction as an iOS icon. The generator samples the colors
+from the rendered iOS icon, so the browser tab shows the same pixels as the
+Home Screen.
 
 ### Debug the apps
 
