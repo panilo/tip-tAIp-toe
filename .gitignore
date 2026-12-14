@@ -1,0 +1,29 @@
+.DS_Store
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Xcode
+Build/
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+*.app/
+*.appex/
+*.bundle/
+*.dSYM/
+*.framework/
+*.xcframework/
+*.ipa
+*.pkg
+*.dmg
+*.xcarchive/
+*.xcresult/
+*.a
+*.dylib
+*.o
+*.swiftmodule
+*.swiftdoc
+*.swiftsourceinfo
