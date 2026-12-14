@@ -16,6 +16,10 @@
   --ambient-agent: rgb(168 149 255 / 10%);
   --header-border: rgb(255 255 255 / 7%);
   --brand-border: #3b3e50;
+  --brand-tile-start: #393e5d;
+  --brand-tile-end: #0d0f1c;
+  --brand-x: #dbf27e;
+  --brand-o: #b7aaff;
   --top-note: #777b91;
   --eyebrow: #85899f;
   --panel-fill: linear-gradient(145deg, rgb(29 32 49 / 92%), rgb(23 25 39 / 97%));
@@ -87,6 +91,10 @@
   --ambient-agent: rgb(40 98 232 / 7%);
   --header-border: rgb(25 40 68 / 12%);
   --brand-border: #cbd4e3;
+  --brand-tile-start: #fcfdff;
+  --brand-tile-end: #dbe4f4;
+  --brand-x: #ea525a;
+  --brand-o: #337bed;
   --top-note: #68748a;
   --eyebrow: #657189;
   --panel-fill: linear-gradient(145deg, #ffffff, #f8faff);
@@ -172,9 +180,12 @@ button { font: inherit; }
 .topbar { height: 82px; display: flex; align-items: center; justify-content: space-between; gap: 18px; border-bottom: 1px solid var(--header-border); }
 .brand { display: inline-flex; align-items: center; gap: 11px; color: var(--text); font-size: 17px; font-weight: 700; letter-spacing: -.7px; text-decoration: none; }
 .brand-ai { color: var(--lime); }
-.brand-mark { width: 31px; height: 31px; display: grid; grid-template-columns: 1fr 1fr; place-items: center; border: 1px solid var(--brand-border); border-radius: 9px; font: 500 10px var(--mono); }
-.brand-mark span:first-child { color: var(--lime); }
-.brand-mark span:last-child { color: var(--violet); }
+.brand-mark { width: 31px; height: 31px; display: block; flex: 0 0 auto; }
+.brand-mark rect { stroke: var(--brand-border); stroke-width: 2; }
+.brand-mark stop:first-child { stop-color: var(--brand-tile-start); }
+.brand-mark stop:last-child { stop-color: var(--brand-tile-end); }
+.brand-mark path { stroke: var(--brand-x); }
+.brand-mark circle { stroke: var(--brand-o); }
 .top-note, .eyebrow, .round-label, .session-tag, .learning-label, .meter-label, .score-name, .footer { font-family: var(--mono); letter-spacing: .07em; }
 .top-note { display: flex; align-items: center; gap: 9px; color: var(--top-note); font-size: 10px; }
 .live-dot, .status-indicator { display: inline-block; flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 12px rgb(var(--lime-rgb) / 55%); }
