@@ -45,5 +45,113 @@ Use **Reset what TAI learned** to clear its stored Q-table and learning count. T
 - `game.js` — tic-tac-toe rules, Q-learning, and browser persistence.
 - `favicon.svg` — the X/O icon shown in browser tabs.
 - `favicon-light.svg` — the red-and-blue X/O icon used in light mode.
+- `ios/` — native SwiftUI apps for iPhone, iPad, and Mac, plus the shared game engine and tests.
 
 This project uses plain HTML, CSS, and JavaScript. The fonts are loaded from Google Fonts; the game itself has no runtime dependencies.
+
+## Native Apple apps
+
+The `ios/` folder contains the native SwiftUI apps. The iOS app runs on iPhone
+and iPad. A separate target builds the Mac app.
+
+Both apps use the same game engine. They save TAI's learning and the theme on
+the device. The session score resets when you close an app.
+
+The app icon shows X and O inside a rounded square. On iPhone and iPad, the
+theme changes the Home Screen icon. On Mac, the theme changes the Dock icon
+while the app runs.
+
+### Requirements
+
+- macOS with Xcode 16 or newer.
+- The iOS Simulator runtime for the iOS build and simulator runs.
+- iOS 17 or newer, iPadOS 17 or newer, or macOS 14 or newer to run the apps.
+
+### Build
+
+1. Open `ios/TipTaiToe.xcodeproj` in Xcode.
+2. Select `TipTaiToe-iOS` for an iPhone or iPad simulator. Select `TipTaiToe-macOS` for the Mac app.
+3. Choose a simulator or **My Mac** as the run destination.
+4. Select **Product > Build** (`⌘B`) to build the app. Select **Product > Run** (`⌘R`) to build and start it.
+
+To build from Terminal, run these commands from the repository root:
+
+```sh
+xcodebuild \
+  -project ios/TipTaiToe.xcodeproj \
+  -scheme TipTaiToe-iOS \
+  -destination 'generic/platform=iOS Simulator' \
+  build
+
+xcodebuild \
+  -project ios/TipTaiToe.xcodeproj \
+  -scheme TipTaiToe-macOS \
+  -destination 'platform=macOS' \
+  build
+```
+
+The iOS target supports both iPhone and iPad (`TARGETED_DEVICE_FAMILY` 1 and 2).
+The layout adapts to narrow and wide windows. Both app targets compile the game
+engine in `ios/Sources/TipTaiToeCore/`. The package in `ios/` runs its tests.
+
+### Run the tests
+
+The game-engine tests run on macOS. You do not need a simulator to run them.
+Run this command from the repository root:
+
+```sh
+swift test --package-path ios
+```
+
+The tests cover win detection, agent win and block choices, learning updates,
+starter rotation, reset behavior, data saving, and invalid moves. To run them
+in Xcode, open `ios/Package.swift` and select **Product > Test** (`⌘U`).
+
+### Format Swift files
+
+Swift files use two spaces for each indentation level. The root `.editorconfig`
+sets this rule. Xcode includes the `swift-format` tool.
+
+Run this command from the repository root to format the Swift files:
+
+```sh
+xcrun swift-format format --in-place \
+  ios/Package.swift \
+  ios/Sources/TipTaiToeCore/GameSession.swift \
+  ios/Tests/TipTaiToeCoreTests/GameSessionTests.swift \
+  ios/Tools/generate_app_icons.swift \
+  ios/TipTaiToeApp/*.swift
+```
+
+Run this command to check the formatting:
+
+```sh
+xcrun swift-format lint --strict \
+  ios/Package.swift \
+  ios/Sources/TipTaiToeCore/GameSession.swift \
+  ios/Tests/TipTaiToeCoreTests/GameSessionTests.swift \
+  ios/Tools/generate_app_icons.swift \
+  ios/TipTaiToeApp/*.swift
+```
+
+The asset catalog stores the app icons. If you change the artwork code, run
+this command from the repository root to regenerate its images:
+
+```sh
+swift ios/Tools/generate_app_icons.swift
+```
+
+### Debug the apps
+
+1. Open `ios/TipTaiToe.xcodeproj` in Xcode.
+2. Select `TipTaiToe-iOS` or `TipTaiToe-macOS`. Choose a simulator or **My Mac**.
+3. Add breakpoints in `ios/Sources/TipTaiToeCore/GameSession.swift` to pause during game rules.
+4. Add breakpoints in `ios/TipTaiToeApp/GameViewModel.swift` to pause during app actions.
+5. Select **Product > Run** (`⌘R`) to start the app.
+6. If the app is already running, select **Debug > Attach to Process**.
+7. When the debugger pauses, inspect `game.board`, `game.currentPlayer`, or `game.learning.completedGames`.
+
+To check the app by hand, play a round and start another one. Change the theme,
+close the app, and open it again. Make sure that TAI keeps its learning and
+theme, then use **Reset what TAI learned**. Make sure that the reset keeps the
+current session score.
