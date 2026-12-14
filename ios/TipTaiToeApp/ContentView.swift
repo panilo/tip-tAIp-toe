@@ -6,6 +6,9 @@ struct ContentView: View {
   @Environment(\.scenePhase) private var scenePhase
   @AppStorage("tip-taip-toe-native-theme-v1") private var theme = "dark"
   @State private var confirmsLearningReset = false
+  @State private var boardRotationX: CGFloat = 6
+  @State private var boardRotationY: CGFloat = -3
+  @State private var dragOffset = CGSize.zero
 
   private var isLight: Bool { theme == "light" }
 
@@ -129,7 +132,7 @@ struct ContentView: View {
         }
         .padding(20)
         .background(palette.surface, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(palette.line, lineWidth: 1))
+        .overlay(animatedBorder)
 
         VStack(alignment: .leading, spacing: 12) {
           Text("LEARNING DATA")
@@ -147,7 +150,7 @@ struct ContentView: View {
         }
         .padding(20)
         .background(palette.surface, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(palette.line, lineWidth: 1))
+        .overlay(animatedBorder)
       }
       .frame(maxWidth: 640, alignment: .leading)
       .padding(22)
@@ -209,15 +212,14 @@ struct ContentView: View {
   private var headerBrand: some View {
     HStack(spacing: 10) {
       HStack(spacing: 4) {
-        Image(systemName: "xmark")
-          .foregroundStyle(palette.human)
-        Image(systemName: "circle")
-          .foregroundStyle(palette.agent)
+        NeonXMark(color: palette.human, size: 16)
+        NeonOMark(color: palette.agent, size: 16)
       }
       .font(.system(size: 12, weight: .heavy))
       .frame(width: 40, height: 40)
       .background(palette.surface, in: RoundedRectangle(cornerRadius: 10))
       .overlay(RoundedRectangle(cornerRadius: 10).stroke(palette.line, lineWidth: 1))
+      .shadow(color: palette.human.opacity(0.25), radius: 8)
       .accessibilityHidden(true)
       Text("tip-tAIp-toe")
         .font(.system(size: 18, weight: .bold, design: .rounded))
@@ -244,6 +246,7 @@ struct ContentView: View {
         Circle()
           .fill(model.isThinking ? palette.agent : palette.human)
           .frame(width: 7, height: 7)
+          .shadow(color: (model.isThinking ? palette.agent : palette.human).opacity(0.7), radius: 6)
         Text(model.status)
           .font(.system(size: 13))
           .accessibilityAddTraits(.updatesFrequently)
@@ -258,10 +261,10 @@ struct ContentView: View {
         if let result = model.game.result, model.isResultVisible {
           resultCard(for: result)
             .padding(18)
-            .transition(.scale.combined(with: .opacity))
+            .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
         }
       }
-      .animation(.easeInOut(duration: 0.2), value: model.isResultVisible)
+      .animation(.spring(response: 0.38, dampingFraction: 0.72), value: model.isResultVisible)
 
       HStack {
         Button(action: model.startNewGame) {
@@ -269,6 +272,7 @@ struct ContentView: View {
         }
         .buttonStyle(.borderedProminent)
         .tint(palette.accent)
+        .shadow(color: palette.accent.opacity(0.35), radius: 12)
 
         Spacer()
         Text(model.starterHint)
@@ -279,53 +283,122 @@ struct ContentView: View {
     }
     .padding(22)
     .background(palette.surface, in: RoundedRectangle(cornerRadius: 18))
-    .overlay(RoundedRectangle(cornerRadius: 18).stroke(palette.line, lineWidth: 1))
+    .overlay(animatedBorder)
+    .shadow(color: Color.black.opacity(0.25), radius: 24, x: 0, y: 16)
+  }
+
+  private var animatedBorder: some View {
+    RoundedRectangle(cornerRadius: 18)
+      .stroke(palette.neonBorder, style: StrokeStyle(lineWidth: 1.5))
   }
 
   private var board: some View {
-    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: 3), spacing: 9) {
-      ForEach(0..<9, id: \.self) { index in
-        let player = model.game.board[index]
-        Button {
-          model.playHuman(at: index)
-        } label: {
-          GeometryReader { geometry in
-            ZStack {
-              RoundedRectangle(cornerRadius: 13)
-                .fill(palette.cell)
-              if let player {
-                Text(player == .human ? "X" : "O")
-                  .font(
-                    .system(
-                      size: min(64, geometry.size.width * 0.55), weight: .semibold, design: .rounded
-                    )
-                  )
-                  .foregroundStyle(player == .human ? palette.human : palette.agent)
-              }
-            }
-            .overlay(RoundedRectangle(cornerRadius: 13).stroke(palette.line, lineWidth: 1))
-            .frame(width: geometry.size.width, height: geometry.size.height)
-            .contentShape(Rectangle())
+    GeometryReader { geometry in
+      let cellSize = (geometry.size.width - 2 * 10) / 3
+      let isFinished = model.game.isFinished
+      let winningLine = isFinished ? winningIndices() : nil
+
+      ZStack {
+        RoundedRectangle(cornerRadius: 18)
+          .fill(palette.boardSurface)
+          .overlay(
+            RoundedRectangle(cornerRadius: 18)
+              .stroke(palette.boardRim, lineWidth: 1)
+          )
+          .shadow(color: palette.agent.opacity(0.22), radius: 22, x: 0, y: 0)
+
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+          ForEach(0..<9, id: \.self) { index in
+            let player = model.game.board[index]
+            cellView(index: index, player: player, size: cellSize, isWinning: winningLine?.contains(index) ?? false)
           }
-          .aspectRatio(1, contentMode: .fit)
         }
-        .buttonStyle(.plain)
-        .disabled(player != nil || model.game.currentPlayer != .human || model.game.isFinished)
-        .accessibilityLabel(
-          "Row \(index / 3 + 1), column \(index % 3 + 1), \(player == .human ? "X" : player == .agent ? "O" : "empty")"
-        )
+        .padding(14)
+      }
+      .rotation3DEffect(
+        .degrees(boardRotationX + dragOffset.height * 0.15),
+        axis: (x: 1.0, y: 0.0, z: 0.0)
+      )
+      .rotation3DEffect(
+        .degrees(boardRotationY + dragOffset.width * 0.15),
+        axis: (x: 0.0, y: 1.0, z: 0.0)
+      )
+      .gesture(
+        DragGesture()
+          .onChanged { value in
+            withAnimation(.interactiveSpring(response: 0.15, dampingFraction: 0.8)) {
+              dragOffset = value.translation
+            }
+          }
+          .onEnded { _ in
+            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+              dragOffset = .zero
+            }
+          }
+      )
+    }
+    .aspectRatio(1, contentMode: .fit)
+    .frame(maxWidth: 400)
+  }
+
+  private func cellView(index: Int, player: Player?, size: CGFloat, isWinning: Bool) -> some View {
+    Button {
+      model.playHuman(at: index)
+      hapticImpact()
+    } label: {
+      ZStack {
+        RoundedRectangle(cornerRadius: 13)
+          .fill(palette.cell)
+          .overlay(
+            RoundedRectangle(cornerRadius: 13)
+              .stroke(isWinning ? (player == .human ? palette.human : palette.agent) : palette.line, lineWidth: isWinning ? 2 : 1)
+          )
+          .shadow(color: isWinning ? (player == .human ? palette.human : palette.agent).opacity(0.55) : Color.clear, radius: 12)
+
+        if let player {
+          Group {
+            if player == .human {
+              NeonXMark(color: palette.human, size: size * 0.55)
+            } else {
+              NeonOMark(color: palette.agent, size: size * 0.55)
+            }
+          }
+          .transition(.scale(scale: 0.4).combined(with: .opacity))
+        }
+      }
+      .frame(width: size, height: size)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(player != nil || model.game.currentPlayer != .human || model.game.isFinished)
+    .accessibilityLabel(
+      "Row \(index / 3 + 1), column \(index % 3 + 1), \(player == .human ? "X" : player == .agent ? "O" : "empty")"
+    )
+  }
+
+  private func winningIndices() -> [Int]? {
+    let lines = [
+      [0, 1, 2], [3, 4, 5], [6, 7, 8],
+      [0, 3, 6], [1, 4, 7], [2, 5, 8],
+      [0, 4, 8], [2, 4, 6]
+    ]
+    for line in lines {
+      if let first = model.game.board[line[0]],
+         line.allSatisfy({ model.game.board[$0] == first }) {
+        return line
       }
     }
-    .frame(maxWidth: 400)
+    return nil
   }
 
   private func resultCard(for result: RoundResult) -> some View {
     VStack(spacing: 12) {
       Text("ROUND COMPLETE")
         .font(.system(size: 10, weight: .medium, design: .monospaced))
-        .foregroundStyle(palette.accent)
+        .foregroundStyle(resultColor(result))
       Text(resultTitle(result))
         .font(.system(size: 28, weight: .semibold, design: .rounded))
+        .foregroundStyle(resultColor(result))
       Text(resultCopy(result))
         .font(.system(size: 13))
         .foregroundStyle(palette.muted)
@@ -340,6 +413,15 @@ struct ContentView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(palette.resultSurface.opacity(0.97), in: RoundedRectangle(cornerRadius: 16))
     .overlay(RoundedRectangle(cornerRadius: 16).stroke(palette.line, lineWidth: 1))
+    .shadow(color: resultColor(result).opacity(0.25), radius: 24)
+  }
+
+  private func resultColor(_ result: RoundResult) -> Color {
+    switch result {
+    case .humanWin: return palette.human
+    case .agentWin: return palette.agent
+    case .draw: return palette.text
+    }
   }
 
   private var scoreCard: some View {
@@ -365,7 +447,7 @@ struct ContentView: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(20)
     .background(palette.surface, in: RoundedRectangle(cornerRadius: 18))
-    .overlay(RoundedRectangle(cornerRadius: 18).stroke(palette.line, lineWidth: 1))
+    .overlay(animatedBorder)
   }
 
   private var learningCard: some View {
@@ -391,7 +473,7 @@ struct ContentView: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(20)
     .background(palette.surface, in: RoundedRectangle(cornerRadius: 18))
-    .overlay(RoundedRectangle(cornerRadius: 18).stroke(palette.line, lineWidth: 1))
+    .overlay(animatedBorder)
   }
 
   private var howItWorks: some View {
@@ -444,6 +526,8 @@ struct ContentView: View {
         .foregroundStyle(color)
         .frame(width: 34, height: 34)
         .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(color.opacity(0.35), lineWidth: 1))
+        .shadow(color: color.opacity(0.25), radius: 8)
       VStack(alignment: .leading, spacing: 2) {
         Text(name).font(.system(size: 10, weight: .medium, design: .monospaced))
         Text(description).font(.system(size: 9)).foregroundStyle(palette.muted)
@@ -456,6 +540,7 @@ struct ContentView: View {
       Text("\(value)")
         .font(.system(size: 27, weight: .semibold, design: .rounded))
         .foregroundStyle(color)
+        .shadow(color: color.opacity(0.25), radius: 10)
       Text(label)
         .font(.system(size: 9, weight: .medium, design: .monospaced))
         .foregroundStyle(palette.muted)
@@ -488,7 +573,7 @@ struct ContentView: View {
   private func resultTitle(_ result: RoundResult) -> String {
     return switch result {
     case .humanWin: "You won!"
-    case .agentWin: "TAI takes this round"
+    case .agentWin: "You lost..."
     case .draw: "It's a draw!"
     }
   }
@@ -500,36 +585,119 @@ struct ContentView: View {
     case .draw: "Neither of you gave in."
     }
   }
+
+  private func hapticImpact() {
+    #if os(iOS)
+      let generator = UIImpactFeedbackGenerator(style: .light)
+      generator.impactOccurred()
+    #endif
+  }
+}
+
+private struct NeonXMark: View {
+  let color: Color
+  let size: CGFloat
+
+  var body: some View {
+    ZStack {
+      XBar()
+        .fill(color)
+        .shadow(color: color.opacity(0.6), radius: size * 0.12)
+        .overlay(XBar().stroke(Color.white.opacity(0.5), lineWidth: size * 0.02))
+      XBar()
+        .fill(color.opacity(0.4))
+        .offset(x: size * 0.04, y: size * 0.04)
+    }
+    .frame(width: size, height: size)
+  }
+
+  private struct XBar: Shape {
+    func path(in rect: CGRect) -> Path {
+      let thickness = rect.width * 0.18
+      var path = Path()
+      path.addPath(bar(in: rect, thickness: thickness, angle: 45))
+      path.addPath(bar(in: rect, thickness: thickness, angle: -45))
+      return path
+    }
+
+    private func bar(in rect: CGRect, thickness: CGFloat, angle: Double) -> Path {
+      var path = Path()
+      let length = rect.width * 1.15
+      let center = CGPoint(x: rect.midX, y: rect.midY)
+      let rad = angle * .pi / 180
+      let dx = cos(rad) * length / 2
+      let dy = sin(rad) * length / 2
+      let perpX = -sin(rad) * thickness / 2
+      let perpY = cos(rad) * thickness / 2
+      path.move(to: CGPoint(x: center.x - dx + perpX, y: center.y - dy + perpY))
+      path.addLine(to: CGPoint(x: center.x + dx + perpX, y: center.y + dy + perpY))
+      path.addLine(to: CGPoint(x: center.x + dx - perpX, y: center.y + dy - perpY))
+      path.addLine(to: CGPoint(x: center.x - dx - perpX, y: center.y - dy - perpY))
+      path.closeSubpath()
+      return path
+    }
+  }
+}
+
+private struct NeonOMark: View {
+  let color: Color
+  let size: CGFloat
+
+  var body: some View {
+    ZStack {
+      Circle()
+        .stroke(color, lineWidth: size * 0.16)
+        .shadow(color: color.opacity(0.6), radius: size * 0.12)
+      Circle()
+        .stroke(Color.white.opacity(0.45), lineWidth: size * 0.03)
+        .padding(size * 0.02)
+      Circle()
+        .stroke(color.opacity(0.35), lineWidth: size * 0.16)
+        .offset(x: size * 0.04, y: size * 0.04)
+    }
+    .frame(width: size, height: size)
+  }
 }
 
 private struct Palette {
   let light: Bool
 
   var background: Color {
-    light ? Color(red: 0.96, green: 0.97, blue: 0.99) : Color(red: 0.06, green: 0.07, blue: 0.12)
+    light ? Color(red: 1.0, green: 0.969, blue: 0.941) : Color(red: 0.102, green: 0.11, blue: 0.169)
   }
-  var surface: Color { light ? .white : Color(red: 0.10, green: 0.11, blue: 0.16) }
+  var surface: Color {
+    light ? Color(red: 1.0, green: 1.0, blue: 1.0) : Color(red: 0.145, green: 0.153, blue: 0.259)
+  }
   var resultSurface: Color {
-    light ? Color(red: 0.98, green: 0.99, blue: 1) : Color(red: 0.08, green: 0.09, blue: 0.14)
+    light ? Color(red: 1.0, green: 1.0, blue: 1.0) : Color(red: 0.157, green: 0.169, blue: 0.282)
+  }
+  var boardSurface: Color {
+    light ? Color(red: 0.953, green: 0.922, blue: 0.894) : Color(red: 0.239, green: 0.216, blue: 0.361)
   }
   var cell: Color {
-    light ? Color(red: 0.92, green: 0.94, blue: 0.97) : Color(red: 0.12, green: 0.13, blue: 0.19)
+    light ? Color(red: 1.0, green: 0.957, blue: 0.922) : Color(red: 0.204, green: 0.216, blue: 0.361)
   }
   var line: Color {
-    light ? Color(red: 0.84, green: 0.87, blue: 0.92) : Color(red: 0.17, green: 0.18, blue: 0.25)
+    light ? Color(red: 0.878, green: 0.839, blue: 0.808) : Color(red: 0.235, green: 0.247, blue: 0.388)
+  }
+  var boardRim: Color {
+    light ? Color(red: 0.82, green: 0.78, blue: 0.75) : Color(red: 0.294, green: 0.306, blue: 0.459)
   }
   var text: Color {
-    light ? Color(red: 0.10, green: 0.13, blue: 0.20) : Color(red: 0.94, green: 0.94, blue: 0.97)
+    light ? Color(red: 0.165, green: 0.129, blue: 0.239) : Color(red: 1.0, green: 0.973, blue: 0.941)
   }
   var muted: Color {
-    light ? Color(red: 0.38, green: 0.42, blue: 0.49) : Color(red: 0.59, green: 0.60, blue: 0.68)
+    light ? Color(red: 0.49, green: 0.435, blue: 0.561) : Color(red: 0.69, green: 0.659, blue: 0.784)
   }
   var accent: Color {
-    light ? Color(red: 0.83, green: 0.15, blue: 0.21) : Color(red: 0.83, green: 0.95, blue: 0.42)
+    light ? Color(red: 1.0, green: 0.624, blue: 0.11) : Color(red: 1.0, green: 0.812, blue: 0.369)
   }
   var human: Color { accent }
   var agent: Color {
-    light ? Color(red: 0.16, green: 0.36, blue: 0.83) : Color(red: 0.66, green: 0.58, blue: 1)
+    light ? Color(red: 0.91, green: 0.243, blue: 0.549) : Color(red: 1.0, green: 0.541, blue: 0.78)
+  }
+  var neonBorder: Color {
+    light ? Color(red: 1.0, green: 0.624, blue: 0.11).opacity(0.45) : Color(red: 1.0, green: 0.812, blue: 0.369).opacity(0.45)
   }
 }
 
