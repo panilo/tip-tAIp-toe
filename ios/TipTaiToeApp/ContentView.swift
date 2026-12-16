@@ -8,9 +8,6 @@ struct ContentView: View {
   @AppStorage("tip-taip-toe-native-style-v1") private var uiStyle = "neon"
   @AppStorage("tip-taip-toe-native-particles-v1") private var particlesEnabled = true
   @State private var confirmsLearningReset = false
-  @State private var boardRotationX: CGFloat = 6
-  @State private var boardRotationY: CGFloat = -3
-  @State private var dragOffset = CGSize.zero
   private var isLight: Bool { theme == "light" }
   private var activeStyle: String { Palette.validStyles.contains(uiStyle) ? uiStyle : "neon" }
 
@@ -302,10 +299,11 @@ struct ContentView: View {
 
         Spacer()
         Text(model.starterHint)
-          .font(.system(size: 11))
-          .foregroundStyle(palette.muted)
+          .font(.system(size: 13, weight: .medium))
+          .foregroundStyle(palette.text)
           .multilineTextAlignment(.trailing)
       }
+      .padding(.top, 14)
     }
     .padding(22)
     .background(palette.surface, in: RoundedRectangle(cornerRadius: 18))
@@ -320,7 +318,7 @@ struct ContentView: View {
 
   private var board: some View {
     GeometryReader { geometry in
-      let cellSize = (geometry.size.width - 2 * 10) / 3
+      let cellSize = (geometry.size.width - 2 * 14 - 2 * 10) / 3
       let isFinished = model.game.isFinished
       let winningLine = isFinished ? winningIndices() : nil
 
@@ -341,27 +339,8 @@ struct ContentView: View {
         }
         .padding(14)
       }
-      .rotation3DEffect(
-        .degrees(boardRotationX + dragOffset.height * 0.15),
-        axis: (x: 1.0, y: 0.0, z: 0.0)
-      )
-      .rotation3DEffect(
-        .degrees(boardRotationY + dragOffset.width * 0.15),
-        axis: (x: 0.0, y: 1.0, z: 0.0)
-      )
-      .gesture(
-        DragGesture()
-          .onChanged { value in
-            withAnimation(.interactiveSpring(response: 0.15, dampingFraction: 0.8)) {
-              dragOffset = value.translation
-            }
-          }
-          .onEnded { _ in
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
-              dragOffset = .zero
-            }
-          }
-      )
+      // Flatten the board so the panel's drop shadow doesn't darken the cells
+      .compositingGroup()
     }
     .aspectRatio(1, contentMode: .fit)
     .frame(maxWidth: 400)
